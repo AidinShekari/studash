@@ -1,0 +1,343 @@
+/* ===============================================================
+   StuDash Modal System
+   One frame, one set of tokens and one motion for every <dialog>,
+   confirm box and dropdown popover. Loaded last in the CSS bundle
+   (scripts/build-css.mjs), so it wins over v1.3-base / v1.3-fixes.
+   Docs: docs/design-system.md
+   =============================================================== */
+
+:root {
+  /* Shape: modals share the card radius so they read as the same family. */
+  --sd-modal-radius: min(28px, var(--radius-3xl, 24px));
+  --sd-popover-radius: min(20px, var(--radius-2xl, 16px));
+  --sd-control-radius-sm: min(12px, calc(var(--radius, 0.5rem) * 1.5));
+
+  /* Surface */
+  --sd-modal-surface: var(--overlay, var(--surface));
+  --sd-modal-fg: var(--overlay-foreground, var(--foreground));
+  --sd-modal-muted: var(--muted);
+  --sd-modal-border: var(--border);
+  --sd-modal-divider: var(--separator, var(--border));
+  --sd-modal-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 24px 56px -16px rgb(0 0 0 / 38%);
+  --sd-modal-backdrop: rgb(10 12 24 / 48%);
+
+  /* Rhythm */
+  --sd-modal-pad: 24px;
+  --sd-modal-gap: 16px;
+  --sd-modal-head-gap: 4px;
+  --sd-modal-close-size: 32px;
+
+  /* Widths */
+  --sd-modal-w-sm: 26rem;
+  --sd-modal-w-md: 32rem;
+  --sd-modal-w-lg: 38rem;
+  --sd-modal-w-xl: 44rem;
+  --sd-modal-w-2xl: 52rem;
+
+  /* Layers (dialogs use the browser top layer; these are for in-page overlays) */
+  --sd-z-popover: 1000;
+  --sd-z-menu: 1100;
+  --sd-z-toast: 1200;
+
+  /* Motion */
+  --sd-modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --sd-modal-in: 220ms;
+  --sd-modal-out: 160ms;
+}
+:root.dark, :root[data-theme="dark"] {
+  --sd-modal-shadow: 0 0 0 1px rgb(255 255 255 / 4%), 0 28px 64px -18px rgb(0 0 0 / 70%);
+  --sd-modal-backdrop: rgb(0 0 0 / 58%);
+}
+@media (max-width: 520px), (max-height: 560px) {
+  :root { --sd-modal-pad: 16px; --sd-modal-gap: 12px; }
+}
+
+/* ---------------------------------------------------------------
+   Frame
+   --------------------------------------------------------------- */
+dialog.sd-modal {
+  position: fixed !important;
+  inline-size: min(100% - 32px, var(--sd-modal-width, var(--sd-modal-w-xl))) !important;
+  max-inline-size: none !important;
+  max-block-size: calc(100dvh - 32px) !important;
+  margin: auto;
+  padding: 0 !important;
+  color: var(--sd-modal-fg);
+  background: var(--sd-modal-surface) !important;
+  border: 1px solid var(--sd-modal-border) !important;
+  border-radius: var(--sd-modal-radius) !important;
+  box-shadow: var(--sd-modal-shadow) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+  /* Pickers render in a fixed overlay inside the dialog: never clip them. */
+  overflow: visible !important;
+  direction: rtl;
+  text-align: start;
+  animation: none !important;
+
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
+  transform-origin: var(--sd-morph-origin, 50% 40%);
+  transition:
+    opacity var(--sd-modal-out) ease,
+    transform var(--sd-modal-out) ease,
+    display var(--sd-modal-out) allow-discrete,
+    overlay var(--sd-modal-out) allow-discrete;
+}
+dialog.sd-modal[open] {
+  display: flex;
+  flex-direction: column;
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--sd-modal-in) ease,
+    transform var(--sd-modal-in) var(--sd-modal-ease),
+    display var(--sd-modal-in) allow-discrete,
+    overlay var(--sd-modal-in) allow-discrete;
+}
+@starting-style {
+  dialog.sd-modal[open] { opacity: 0; transform: translateY(10px) scale(0.98); }
+}
+
+dialog.sd-modal::backdrop {
+  background: transparent;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: background-color var(--sd-modal-out) ease, display var(--sd-modal-out) allow-discrete, overlay var(--sd-modal-out) allow-discrete;
+}
+dialog.sd-modal[open]::backdrop { background: var(--sd-modal-backdrop); }
+@starting-style {
+  dialog.sd-modal[open]::backdrop { background: transparent; }
+}
+
+/* Sizes */
+dialog.sd-modal--sm  { --sd-modal-width: var(--sd-modal-w-sm); }
+dialog.sd-modal--md  { --sd-modal-width: var(--sd-modal-w-md); }
+dialog.sd-modal--lg  { --sd-modal-width: var(--sd-modal-w-lg); }
+dialog.sd-modal--xl  { --sd-modal-width: var(--sd-modal-w-xl); }
+dialog.sd-modal--2xl { --sd-modal-width: var(--sd-modal-w-2xl); }
+
+/* Wrapper elements are layout-neutral: header / body / footer are the real rows. */
+.sd-modal .sd-modal__panel {
+  display: contents !important;
+  padding: 0 !important;
+  max-height: none !important;
+}
+
+/* ---------------------------------------------------------------
+   Header
+   --------------------------------------------------------------- */
+.sd-modal .sd-modal__header {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sd-modal-head-gap) 12px;
+  flex: none;
+  margin: 0;
+  padding: var(--sd-modal-pad) var(--sd-modal-pad) 16px;
+  padding-inline-end: calc(var(--sd-modal-pad) + var(--sd-modal-close-size) + 8px);
+  border-block-end: 1px solid var(--sd-modal-divider);
+  background: none;
+  min-inline-size: 0;
+  text-align: start;
+}
+.sd-modal .sd-modal__header .modal__heading,
+.sd-modal .sd-modal__header :is(h1, h2, h3) {
+  margin: 0;
+  font-size: var(--sd-text-modal-title, 17px);
+  font-weight: var(--sd-weight-bold);
+  line-height: var(--sd-leading-lg);
+  color: var(--sd-modal-fg);
+  letter-spacing: 0;
+}
+.sd-modal .sd-modal__header :is(h1, h2, h3):focus { outline: none; }
+.sd-modal .sd-modal__header :is(p, .dialog-subtitle, .muted) {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--sd-text-meta-size);
+  line-height: var(--sd-leading-sm);
+  color: var(--sd-modal-muted);
+}
+
+/* Close: one icon button, always at the inline-end corner */
+.sd-modal .modal__close-trigger,
+.sd-modal .sd-modal__header .dialog-close-btn {
+  position: absolute !important;
+  inset-block-start: calc(var(--sd-modal-pad) - 4px) !important;
+  inset-inline-end: calc(var(--sd-modal-pad) - 6px) !important;
+  inset-inline-start: auto !important;
+  inline-size: var(--sd-modal-close-size) !important;
+  block-size: var(--sd-modal-close-size) !important;
+  min-inline-size: 0 !important;
+  padding: 0 !important;
+  display: inline-grid !important;
+  place-items: center;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: var(--sd-modal-muted) !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.sd-modal .modal__close-trigger svg { inline-size: 18px; block-size: 18px; }
+.sd-modal .modal__close-trigger:hover {
+  background: color-mix(in oklab, var(--sd-modal-fg) 8%, transparent) !important;
+  color: var(--sd-modal-fg) !important;
+}
+.sd-modal .modal__close-trigger:focus-visible {
+  outline: 2px solid var(--focus, var(--accent));
+  outline-offset: 2px;
+}
+
+/* Header extras that sit next to the close button (course hub "edit") */
+.sd-modal .course-hub-header-actions {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------------------------------------------------------------
+   Subheader (tabs) · Body · Footer
+   --------------------------------------------------------------- */
+.sd-modal .sd-modal__subheader {
+  flex: none;
+  margin: 0 !important;
+  padding: 10px var(--sd-modal-pad) !important;
+  border-block-end: 1px solid var(--sd-modal-divider);
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sd-modal .sd-modal__subheader::-webkit-scrollbar { display: none; }
+
+.sd-modal .sd-modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sd-modal-gap);
+  flex: 1 1 auto;
+  min-block-size: 0;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 20px var(--sd-modal-pad) var(--sd-modal-pad) !important;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  color: var(--sd-modal-fg);
+}
+
+.sd-modal .sd-modal__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: none;
+  margin: 0 !important;
+  padding: 14px var(--sd-modal-pad) !important;
+  border-block-start: 1px solid var(--sd-modal-divider);
+  background: color-mix(in oklab, var(--sd-modal-fg) 2.5%, var(--sd-modal-surface));
+  border-end-start-radius: var(--sd-modal-radius);
+  border-end-end-radius: var(--sd-modal-radius);
+}
+.sd-modal .sd-modal__footer > * { margin: 0; }
+/* Reading order in RTL: the primary action sits at the inline end. */
+.sd-modal .sd-modal__footer :is(.button--primary, .button--danger, .button--primary-action, .primary-btn, [type="submit"]) { order: 2; }
+
+/* ---------------------------------------------------------------
+   Variants
+   --------------------------------------------------------------- */
+/* Form: compact, fixed-width fields with a footer */
+.sd-modal--form .sd-modal__body { gap: 14px; }
+
+/* Hero: welcome / tour, centred intro, no close button */
+.sd-modal--hero .sd-modal__header {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding-inline: var(--sd-modal-pad);
+  padding-block: calc(var(--sd-modal-pad) + 4px) 16px;
+}
+.sd-modal--hero .sd-modal__header :is(h1, h2, h3) { font-size: var(--sd-text-xl); line-height: var(--sd-leading-xl); }
+.sd-modal--hero .sd-modal__header :is(p, .muted) { text-align: center; }
+
+/* Workspace: tall, scrolling content (settings, notes, course hub, timer) */
+dialog.sd-modal--workspace[open] { block-size: min(760px, calc(100dvh - 32px)); }
+dialog.sd-modal--workspace.sd-modal--fit[open] { block-size: fit-content; }
+
+/* Grid: app launchers */
+.sd-modal--grid .sd-modal__body { padding-block: 16px var(--sd-modal-pad) !important; }
+
+/* Editor: the title input is the heading */
+.sd-modal--editor .note-full-container {
+  display: contents !important;
+  padding: 0 !important;
+}
+.sd-modal--editor .note-full-header { padding-block-end: 12px !important; }
+.sd-modal--editor .note-full-title { flex: 1 1 auto; min-inline-size: 0; font-size: var(--sd-text-modal-title, 17px); font-weight: 700; }
+
+/* Confirm (SDUI.choose / SDUI.alert) */
+.sd-choice .sd-modal__header { border-block-end: 0; padding-block-end: 4px; }
+.sd-choice .sd-modal__body { padding-block: 4px 20px !important; gap: 12px; }
+.sd-choice__message { margin: 0; color: var(--sd-modal-muted); font-size: var(--sd-text-md); line-height: var(--sd-leading-md); white-space: pre-line; }
+.sd-choice__check { display: flex; align-items: center; gap: 8px; font-size: var(--sd-text-sm); cursor: pointer; }
+.sd-choice .sd-modal__footer { border-block-start: 0; background: none; padding-block-start: 0 !important; }
+.sd-choice--danger .modal__heading { color: var(--danger); }
+
+/* ---------------------------------------------------------------
+   Small screens: dialogs become bottom sheets
+   --------------------------------------------------------------- */
+@media (max-width: 640px) {
+  dialog.sd-modal {
+    inline-size: 100% !important;
+    max-block-size: calc(100dvh - 24px) !important;
+    margin: auto 0 0 !important;
+    border-end-start-radius: 0 !important;
+    border-end-end-radius: 0 !important;
+    border-block-end: 0 !important;
+    transform: translateY(24px);
+  }
+  dialog.sd-modal[open] { transform: none; }
+  @starting-style {
+    dialog.sd-modal[open] { transform: translateY(24px); }
+  }
+  dialog.sd-modal--workspace[open] { block-size: calc(100dvh - 24px); }
+  .sd-modal .sd-modal__footer { border-radius: 0; padding-block-end: max(14px, env(safe-area-inset-bottom)) !important; }
+  .sd-modal .sd-modal__footer > :is(button, .button) { flex: 1 1 auto; justify-content: center; }
+}
+
+/* Study timer: ring + controls side by side, stacked on narrow screens */
+#focusModal .focus-input-row { flex-wrap: wrap; }
+#focusModal .focus-input-row > * { flex: 1 1 160px; min-inline-size: 0; }
+@media (max-width: 640px) {
+  #focusModal .focus-main-content { flex-direction: column; align-items: stretch; }
+  #focusModal .focus-details-wrap { inline-size: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.sd-modal, dialog.sd-modal[open], dialog.sd-modal::backdrop { transition: none !important; transform: none !important; }
+}
+
+/* ---------------------------------------------------------------
+   Popovers: notifications, quick tools, weather, updates
+   Same surface family as dialogs; positioning stays per component.
+   --------------------------------------------------------------- */
+:is(.notif-dropdown-menu, .quick-tools-menu, .weather-popover, .updates-control .updates-section, .sd-popover) {
+  background: var(--sd-modal-surface) !important;
+  color: var(--sd-modal-fg) !important;
+  border: 1px solid var(--sd-modal-border) !important;
+  border-radius: var(--sd-popover-radius) !important;
+  box-shadow: var(--sd-modal-shadow) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  z-index: var(--sd-z-popover) !important;
+}
+:is(.quick-tools-menu, .tools-dropdown-menu, .sd-menu, .popover, [role="menu"]) { z-index: var(--sd-z-menu) !important; }
+.sd-context-menu { z-index: var(--sd-z-menu) !important; }
+.sd-popover[hidden] { display: none !important; }

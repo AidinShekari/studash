@@ -1,0 +1,67 @@
+/* ===============================================================
+   Online classes (from StuDash Online Edition), on the design tokens:
+   live-class banners, schedule join pill, hub join button,
+   notification badge and the per-course list in Settings → Notifications.
+   =============================================================== */
+
+.live-class-banner,
+.schedule-live-class-banner { inline-size: 100%; margin-block-end: 12px; }
+.live-class-banner[hidden],
+.schedule-live-class-banner[hidden] { display: none; }
+
+/* Schedule card: join pill + "starting soon" ring */
+.class-online-join-btn {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: var(--sd-text-xs);
+  font-weight: var(--sd-weight-bold);
+  line-height: var(--sd-leading-xs);
+  white-space: nowrap;
+  text-decoration: none;
+  color: var(--sd-tone-info);
+  background: color-mix(in oklab, var(--sd-tone-info) 14%, transparent);
+  border: 1px solid color-mix(in oklab, var(--sd-tone-info) 32%, transparent);
+  transition: background-color 150ms ease;
+}
+.class-online-join-btn:hover { background: color-mix(in oklab, var(--sd-tone-info) 24%, transparent); }
+.class-online-join-btn.is-live-join {
+  color: #fff;
+  background: var(--sd-tone-live);
+  border-color: transparent;
+}
+.class-card.is-starting-soon { box-shadow: 0 0 0 2px var(--sd-tone-soon); }
+
+/* Course hub header */
+.hub-join-online-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--sd-text-sm);
+  font-weight: var(--sd-weight-bold);
+  white-space: nowrap;
+  text-decoration: none;
+}
+.hub-join-online-btn[hidden] { display: none; }
+
+/* Notification center */
+.notif-item-join-badge {
+  color: var(--sd-tone-live) !important;
+  background: color-mix(in oklab, var(--sd-tone-live) 14%, transparent) !important;
+  border-color: color-mix(in oklab, var(--sd-tone-live) 32%, transparent) !important;
+  font-weight: var(--sd-weight-bold);
+}
+
+/* Settings → Notifications: per-course list */
+.course-notif-list { display: flex; flex-direction: column; max-block-size: 22rem; overflow-y: auto; }
+.course-notif-list.is-master-off { opacity: 0.55; }
+.course-notif-item { padding-block: 10px; }
+.course-notif-item:first-child { padding-block-start: 0; }
+.course-notif-item.is-muted .sd-field__label { color: var(--sd-fg-muted); }
+.course-notif-item .sd-field__label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.course-notif-dot { flex: none; inline-size: 10px; block-size: 10px; border-radius: 50%; }
+#notificationsSettingsSection select { inline-size: 100%; }

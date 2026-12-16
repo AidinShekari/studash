@@ -14,6 +14,7 @@ const vuState = {
 };
 
 const VU_AUTO_SYNC_AGE = 15 * 60 * 1000;
+const VU_FOCUS_SYNC_AGE = 5 * 60 * 1000; // coming back to the tab refreshes sooner
 
 async function loadVuState() {
   const d = await chrome.storage.local.get(["vuCredentials", "vuData", "pooyaCredentials", "pooyaTerm", "weekParityRef"]);
@@ -70,6 +71,7 @@ function vuStatusInfo(item) {
   // attention soon, danger = overdue/urgent, accent = open, default = neutral.
   switch (status) {
     case "submitted":
+      if (item.stale) return { status, color: "default", text: (quiz ? "شرکت کرده؟" : "ارسال شده؟") + " · تأیید نشده" + grade };
       return { status, color: "success", text: (quiz ? "شرکت کرده" : "ارسال شده") + grade };
     case "overdue":
       return { status, color: "danger", text: quiz ? "بسته شد" : "مهلت گذشته" };
@@ -433,7 +435,8 @@ const pooyaMessage = (err) => VU.errorMessage(err).replace(/VU/g, "پویا");
 
 function pooyaImportSummary(r) {
   let msg = `✅ برنامه کلاسی از پویا وارد شد: ${faDigits(r.courses)} درس (${faDigits(r.added)} جدید، ${faDigits(r.updated)} به‌روز).`;
-  if (r.parity) msg += ` این هفته ${PARITY_LABEL[r.parity]} است.`;
+  if (r.virtualLinksCount > 0) msg += `\n🎥 لینک کلاس آنلاین ${faDigits(r.virtualLinksCount)} درس از تأییدیه انتخاب واحد دریافت شد.`;
+  if (r.parity) msg += `\nاین هفته ${PARITY_LABEL[r.parity]} است.`;
   return msg;
 }
 
@@ -453,12 +456,17 @@ async function runPooyaImportHere(connectFn) {
   const currentStored = await chrome.storage.local.get("scheduleClasses");
   const existingCount = (currentStored.scheduleClasses || []).length;
   if (existingCount > 0) {
-    const userChoice = confirm(
-      `⚠️ توجه: شما در حال حاضر ${existingCount} درس در برنامه هفتگی خود دارید.\n\n` +
-      `اگر «OK» را بزنید، برنامه کلاسی پویا جایگزین (Replace) برنامه قبلی خواهد شد تا تداخلی ایجاد نشود.\n` +
-      `اگر «Cancel» را بزنید، درس‌های پویا به برنامه قبلی شما اضافه (Merge) خواهند شد.`
-    );
-    replaceExisting = userChoice;
+    const choice = await SDUI.choose({
+      title: "برنامه فعلی چه شود؟",
+      message: `در برنامه هفتگی‌ات ${VU.faNum(existingCount)} درس داری. برنامه پویا جایگزین آن شود یا به آن اضافه شود؟`,
+      actions: [
+        { label: "انصراف", value: null, variant: "ghost" },
+        { label: "ادغام با برنامه فعلی", value: "merge", variant: "secondary" },
+        { label: "جایگزینی", value: "replace", variant: "primary" },
+      ],
+    });
+    if (!choice.value) return null;
+    replaceExisting = choice.value === "replace";
   }
 
   if (btn) {
@@ -468,10 +476,11 @@ async function runPooyaImportHere(connectFn) {
   try {
     if (connectFn) await connectFn();
     const r = await Pooya.importSchedule({ replaceExisting });
+    chrome.runtime.sendMessage({ action: "POOYA_SYNC_NOW" }).catch(() => {});
     await loadVuState();
     await vuReloadScheduleFromStorage();
     renderWeekInfo();
-    alert(pooyaImportSummary(r));
+    SDUI.alert(pooyaImportSummary(r));
     return r;
   } finally {
     if (btn) {
@@ -481,7 +490,56 @@ async function runPooyaImportHere(connectFn) {
   }
 }
 
-async function openPooyaDialog() {
+let pooyaPendingAction = "import"; // "import" | "links"
+
+// Online-class links from Pooya's registration confirmation (IssueAck.php).
+async function runPooyaSyncLinksHere(connectFn) {
+  const btn = document.getElementById("pooyaSyncLinksBtn");
+  const label = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ دریافت لینک‌ها…"; }
+  try {
+    if (connectFn) await connectFn();
+    const res = await Pooya.syncVirtualClasses();
+    await loadVuState();
+    await vuReloadScheduleFromStorage();
+    if (res.linkedCount > 0) {
+      SDUI.alert(`🎥 لینک کلاس آنلاین ${faDigits(res.linkedCount)} درس از تأییدیه انتخاب واحد پویا دریافت و روی برنامه کلاسی ذخیره شد.`);
+    } else if (res.selectedCount > 0) {
+      SDUI.alert(`ℹ️ ${faDigits(res.selectedCount)} درس با وضعیت «انتخاب» پیدا شد، اما هنوز لینک وبینار یا دیدار برای آن‌ها ثبت نشده است.`);
+    } else {
+      SDUI.alert("⚠️ در تأییدیه انتخاب واحد پویا درسی با وضعیت «انتخاب» پیدا نشد. اول برنامه کلاسی را از پویا وارد کن.");
+    }
+    return res;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+  }
+}
+
+// Reuse a Pooya session already open in the browser before asking for a password.
+async function pooyaTryExistingSession() {
+  if (vuState.pooyaCreds) return true;
+  try {
+    if (!(await Pooya.checkSession())) return false;
+    await Pooya.connectExistingSession();
+    await loadVuState();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function pooyaSyncLinksClicked() {
+  if (!(await pooyaTryExistingSession())) return openPooyaDialog("links");
+  try {
+    await runPooyaSyncLinksHere();
+  } catch (err) {
+    if (err.code === "NO_CREDENTIALS" || err.code === "BAD_CREDENTIALS") return openPooyaDialog("links");
+    SDUI.alert(pooyaMessage(err));
+  }
+}
+
+async function openPooyaDialog(action = "import") {
+  pooyaPendingAction = action;
   const dialog = document.getElementById("pooyaDialog");
   document.getElementById("pooyaDialogError").hidden = true;
   const useVu = document.getElementById("pooyaDialogUseVuBtn");
@@ -491,12 +549,12 @@ async function openPooyaDialog() {
 }
 
 async function pooyaImportClicked() {
-  if (!vuState.pooyaCreds) return openPooyaDialog();
+  if (!(await pooyaTryExistingSession())) return openPooyaDialog("import");
   try {
     await runPooyaImportHere();
   } catch (err) {
     if (err.code === "NO_CREDENTIALS" || err.code === "BAD_CREDENTIALS") return openPooyaDialog();
-    alert(pooyaMessage(err));
+    SDUI.alert(pooyaMessage(err));
   }
 }
 
@@ -521,7 +579,8 @@ function initPooyaUI() {
     try {
       const u = document.getElementById("pooyaDialogUsername").value;
       const pw = document.getElementById("pooyaDialogPassword").value;
-      await runPooyaImportHere(() => Pooya.connect(u, pw));
+      const connect = () => Pooya.connect(u, pw);
+      await (pooyaPendingAction === "links" ? runPooyaSyncLinksHere(connect) : runPooyaImportHere(connect));
       document.getElementById("pooyaDialogPassword").value = "";
       dialog.close();
     } catch (err) {
@@ -533,7 +592,8 @@ function initPooyaUI() {
   document.getElementById("pooyaDialogUseVuBtn").addEventListener("click", async () => {
     busy(true);
     try {
-      await runPooyaImportHere(() => Pooya.connect(vuState.creds.username, vuState.creds.password));
+      const connect = () => Pooya.connect(vuState.creds.username, vuState.creds.password);
+      await (pooyaPendingAction === "links" ? runPooyaSyncLinksHere(connect) : runPooyaImportHere(connect));
       dialog.close();
     } catch (err) {
       showDialogError(err);
@@ -543,6 +603,7 @@ function initPooyaUI() {
   });
 
   document.getElementById("pooyaImportBtn").addEventListener("click", pooyaImportClicked);
+  document.getElementById("pooyaSyncLinksBtn")?.addEventListener("click", pooyaSyncLinksClicked);
   document.getElementById("pooyaSettingsBtn").addEventListener("click", pooyaImportClicked);
 
   // Manual override of this week's parity (for students without Pooya import).
@@ -576,7 +637,7 @@ function vuRequestSync(force = false) {
   });
 }
 
-async function vuSyncNow({ silent = false } = {}) {
+async function vuSyncNow({ silent = false, force = false } = {}) {
   if (!vuIsConnected() || vuState.syncing) return;
   vuState.syncing = true;
   const btn = document.getElementById("vuSyncBtn");
@@ -584,8 +645,10 @@ async function vuSyncNow({ silent = false } = {}) {
   if (!silent) vuShowError("");
   if (btn) btn.disabled = true;
   try {
-    const res = await vuRequestSync();
-    if (!res.ok && res.code !== "BUSY") {
+    const res = await vuRequestSync(force);
+    if (!res.ok && res.code === "BUSY") {
+      if (!silent) vuShowError("یک همگام‌سازی دیگر در حال انجام است. چند لحظه دیگر نتیجه به‌روز می‌شود.");
+    } else if (!res.ok) {
       vuShowError(res.error || "دریافت اطلاعات انجام نشد. دوباره امتحان کن.");
     } else if (res.ok) {
       vuShowError(res.warning || "");
@@ -649,7 +712,7 @@ async function initVuDashboard() {
     renderVuSection();
   });
 
-  document.getElementById("vuSyncBtn").addEventListener("click", () => vuSyncNow());
+  document.getElementById("vuSyncBtn").addEventListener("click", () => vuSyncNow({ force: true }));
   document.getElementById("vuConnectBtn").addEventListener("click", openVuLoginDialog);
 
   // Login dialog
@@ -690,7 +753,7 @@ async function initVuDashboard() {
   // Settings
   document.getElementById("vuSettingsActionBtn").addEventListener("click", async () => {
     if (vuIsConnected()) {
-      if (!confirm("اتصال VU قطع شود؟ نام کاربری، رمز و اطلاعات ذخیره‌شده پاک می‌شوند.")) return;
+      if (!(await SDUI.confirm("نام کاربری، رمز و اطلاعات ذخیره‌شده پاک می‌شوند.", { title: "اتصال VU قطع شود؟", okLabel: "قطع اتصال", danger: true }))) return;
       await VU.disconnect();
     } else {
       openVuLoginDialog();
@@ -735,7 +798,12 @@ async function initVuDashboard() {
   try { renderScheduleTable(); } catch (e) {} // re-render with week parity known
 
   // Auto-sync when the data is stale.
-  if (vuIsConnected() && (!vuState.data || Date.now() - (vuState.data.lastSync || 0) > VU_AUTO_SYNC_AGE)) {
+  const vuDataAge = () => Date.now() - ((vuState.data && vuState.data.lastSync) || 0);
+  if (vuIsConnected() && (!vuState.data || vuDataAge() > VU_AUTO_SYNC_AGE)) {
     vuSyncNow({ silent: true });
   }
+  // New tabs stay open for hours; refresh when the user comes back to one.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && vuIsConnected() && vuDataAge() > VU_FOCUS_SYNC_AGE) vuSyncNow({ silent: true });
+  });
 }

@@ -195,7 +195,7 @@ $("openDashboardBtn").addEventListener("click", () => {
 });
 
 $("disconnectBtn").addEventListener("click", async () => {
-  if (!confirm("اتصال VU قطع شود؟ نام کاربری، رمز و اطلاعات ذخیره‌شده پاک می‌شوند.")) return;
+  if (!(await SDUI.confirm("نام کاربری، رمز و اطلاعات ذخیره‌شده پاک می‌شوند.", { title: "اتصال VU قطع شود؟", okLabel: "قطع اتصال", danger: true }))) return;
   await VU.disconnect();
   await render();
 });
@@ -265,12 +265,17 @@ async function runPooyaImport(btn, connectFn) {
   const currentStored = await chrome.storage.local.get("scheduleClasses");
   const existingCount = (currentStored.scheduleClasses || []).length;
   if (existingCount > 0) {
-    const userChoice = confirm(
-      `⚠️ شما ${existingCount} درس در برنامه هفتگی دارید.\n\n` +
-      `«OK» = جایگزینی با برنامه پویا\n` +
-      `«Cancel» = ادغام با برنامه فعلی`
-    );
-    replaceExisting = userChoice;
+    const choice = await SDUI.choose({
+      title: "برنامه فعلی چه شود؟",
+      message: `در برنامه هفتگی‌ات ${VU.faNum(existingCount)} درس داری. برنامه پویا جایگزین آن شود یا به آن اضافه شود؟`,
+      actions: [
+        { label: "انصراف", value: null, variant: "ghost" },
+        { label: "ادغام", value: "merge", variant: "secondary" },
+        { label: "جایگزینی", value: "replace", variant: "primary" },
+      ],
+    });
+    if (!choice.value) return;
+    replaceExisting = choice.value === "replace";
   }
 
   pooyaSetLoading(btn, true);
@@ -282,6 +287,8 @@ async function runPooyaImport(btn, connectFn) {
     if (r.parity) parts.push(`• این هفته ${PARITY_LABEL[r.parity]} است`);
     $("pooyaSuccess").textContent = `✅ ${parts.join(" ")}`;
     $("pooyaSuccess").hidden = false;
+    // Grades, absences and announcements sync in the background, so closing the popup is fine.
+    chrome.runtime.sendMessage({ action: "POOYA_SYNC_NOW" }).catch(() => {});
   } catch (err) {
     showError($("pooyaError"), pooyaMessage(err));
   } finally {
@@ -317,7 +324,18 @@ $("pooyaOtherAccountBtn").addEventListener("click", () => {
 $("pooyaImportBtn").addEventListener("click", () => runPooyaImport($("pooyaImportBtn")));
 
 $("pooyaDisconnectBtn").addEventListener("click", async () => {
-  const clearSchedule = confirm("آیا مایلید با قطع اتصال پویا، برنامه کلاسی واردشده هم پاک شود؟\n\n«OK» = بله، برنامه کلاسی هم پاک شود\n«Cancel» = خیر، برنامه کلاسی حفظ شود");
+  const choice = await SDUI.choose({
+    title: "قطع اتصال پویا",
+    message: "برنامه کلاسی‌ای که از پویا وارد شده هم پاک شود؟",
+    tone: "danger",
+    actions: [
+      { label: "انصراف", value: null, variant: "ghost" },
+      { label: "برنامه بماند", value: "keep", variant: "secondary" },
+      { label: "پاک شود", value: "clear", variant: "danger" },
+    ],
+  });
+  if (!choice.value) return;
+  const clearSchedule = choice.value === "clear";
   await Pooya.disconnect();
   if (clearSchedule) {
     await chrome.storage.local.set({ scheduleClasses: [] });

@@ -1,0 +1,360 @@
+/* ===============================================================
+   Components: v1.0 look on the shared tokens.
+   Loaded last in the studash layer, so it wins ties with the
+   per-screen files above. Never hard-code rgba(white): use the
+   material tokens in themes.css so light mode and presets work.
+   =============================================================== */
+
+/* ---------- Page: centred, v1.0 widths (normal ≈1420 / compact ≈1260 / wide ≈1650) ---------- */
+.page {
+  inline-size: 100%;
+  max-inline-size: var(--sd-page-max);
+  padding-inline: clamp(var(--sd-space-5), 5vw, 72px);
+  padding-block-start: var(--sd-space-6);
+}
+
+/* ---------- Pills: one shape for every small control ---------- */
+.side-tool-btn,
+.clock-top-actions,
+.today-classes-badge,
+.weather-advisor-pill {
+  border-radius: var(--sd-control-radius);
+  border: 1px solid var(--sd-control-edge);
+  background: var(--sd-control-fill);
+  -webkit-backdrop-filter: blur(var(--sd-blur-control)) saturate(170%);
+  backdrop-filter: blur(var(--sd-blur-control)) saturate(170%);
+  box-shadow: var(--sd-control-shadow), inset 0 1px 0.5px var(--sd-highlight);
+  transition: background-color 0.22s var(--sd-ease-out), border-color 0.22s var(--sd-ease-out),
+    box-shadow 0.22s var(--sd-ease-out), transform 0.22s var(--sd-ease-out);
+}
+.side-tool-btn { color: var(--foreground); }
+.side-tool-btn:hover,
+.weather-advisor-pill:hover {
+  background: var(--sd-control-fill-hover);
+  border-color: var(--sd-control-edge-hover);
+  transform: translateY(-1.5px);
+}
+/* Header actions: one "island" holding the icon buttons */
+/* backdrop-filter makes the island a stacking context: lift it so its menus sit above the clock wings */
+.clock-top-actions { position: relative; z-index: 120; padding: 4px 10px; gap: 8px; }
+.today-classes-badge { padding: 4px 12px; font-size: 12px; }
+
+/* Chips in card footers read as quiet pills */
+.schedule-footer-bar .chip {
+  border-radius: var(--sd-control-radius);
+  border: 1px solid var(--sd-control-edge);
+}
+
+/* ---------- Weekly timetable: frosted grid, tinted class cards ---------- */
+.schedule-grid-container {
+  border-radius: calc(var(--sd-card-radius) * 0.75);
+  border: 1px solid var(--sd-hairline);
+  background: var(--surface);
+  overflow: hidden;
+  contain: layout paint; /* hover/now-line repaints stay inside the grid */
+}
+.schedule-day-row { contain: layout; }
+
+/* The timetable card is large and full of moving parts: glass without blur.
+   A 28px backdrop blur over the whole section repainted on every hover/scroll. */
+html[data-surface="glass"] .schedule-section.sd-card {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: color-mix(in oklab, var(--surface) 92%, transparent);
+}
+.schedule-grid-header {
+  background: color-mix(in oklab, var(--surface-secondary) 60%, var(--surface)); /* opaque: may be sticky */
+  border-bottom: 1px solid var(--sd-hairline);
+}
+.sched-corner-cell, .sched-hour-header { border-inline-end: 1px solid var(--sd-hairline); color: var(--muted); }
+.sched-hour-header span:first-child { font-weight: 600; color: var(--foreground); }
+.schedule-day-row { border-bottom: 1px solid var(--sd-hairline); }
+.schedule-day-row:last-child { border-bottom: 0; }
+.sched-day-name-cell {
+  background: color-mix(in oklab, var(--surface-secondary) 65%, var(--surface)); /* opaque: sticky column */
+  border-inline-end: 1px solid var(--sd-hairline);
+  font-weight: 600;
+  color: var(--foreground);
+}
+.schedule-day-row.today-row { background: var(--accent-soft); }
+.schedule-day-row.today-row .sched-day-name-cell {
+  color: var(--accent-soft-foreground);
+  background: color-mix(in oklab, var(--accent) 12%, var(--surface));
+}
+
+.page .class-card {
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: calc(var(--sd-card-radius) * 0.6);
+  border: 1px solid color-mix(in oklab, var(--card-color, var(--accent)) 50%, var(--sd-control-edge));
+  background: color-mix(in oklab, var(--card-color, var(--accent)) 18%, var(--surface-secondary));
+  box-shadow: var(--sd-control-shadow), inset 0 1px 0.5px var(--sd-highlight);
+  /* Hover only moves the card (compositor) and swaps colours; no scale, no animated shadow */
+  transition: transform 0.18s var(--sd-ease-out), background-color 0.18s var(--sd-ease-out), border-color 0.18s var(--sd-ease-out);
+}
+.page .class-card:hover {
+  z-index: 25;
+  background: color-mix(in oklab, var(--card-color, var(--accent)) 26%, var(--surface-secondary));
+  border-color: color-mix(in oklab, var(--card-color, var(--accent)) 70%, var(--sd-control-edge-hover));
+  transform: translateY(-2px);
+}
+.page .class-card .class-title { font-weight: 700; font-size: 13px; color: var(--foreground); }
+.class-room .loc-pin-svg { inline-size: 11px; block-size: 11px; flex: none; color: var(--accent); }
+.class-room .loc-code { direction: ltr; unicode-bidi: isolate; font-family: var(--font-mono, monospace); font-weight: 700; letter-spacing: 0.02em; }
+.class-room .loc-faculty { font-weight: 500; color: var(--muted); font-size: 10px; }
+.page .class-card .class-card-actions .class-action-btn {
+  border-radius: 8px;
+  border: 1px solid var(--sd-control-edge);
+  background: var(--sd-control-fill-hover);
+}
+
+/* ---------- Calendar: soft hover, glowing "today" ---------- */
+.page .calendar-panel .cal-day__num { transition: background-color 0.18s var(--sd-ease-out), transform 0.18s var(--sd-ease-out); }
+.page .calendar-panel .cal-day:hover .cal-day__num { transform: scale(1.06); }
+.page .calendar-panel .cal-day.today .cal-day__num {
+  box-shadow: 0 4px 14px color-mix(in oklab, var(--accent) 45%, transparent), inset 0 1px 1px rgba(255, 255, 255, 0.4);
+}
+
+/* ---------- List rows: rounded, soft hover ---------- */
+.task-item, .all-tasks-list-item, .vu-task-row {
+  border-radius: calc(var(--radius) * 1.75);
+  transition: background-color 0.2s var(--sd-ease-out);
+}
+.task-item:hover, .all-tasks-list-item:hover {
+  background: var(--sd-control-fill);
+}
+
+/* ---------- Brand app icons (brand-icons.js) ---------- */
+.sd-brand {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: 28%;
+  background: var(--brand-bg, var(--surface-secondary));
+  color: var(--brand-fg, var(--foreground));
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.28); /* no inner ring: it read as a frame around logos */
+  overflow: hidden;
+  font-size: calc(var(--sd-brand-size, 52px) * 0.46);
+  line-height: 1;
+}
+.sd-brand > svg { inline-size: 56%; block-size: 56%; fill: currentColor; }
+.sd-brand--img {
+  background: transparent;
+  box-shadow: none;
+}
+/* .pin-favicon prefix beats the legacy "img { cover; 100% }" rule that cropped the FUM emblem */
+.pin-favicon .sd-brand--img img, .sd-brand--img img {
+  inline-size: 78%;
+  block-size: 78%;
+  object-fit: contain;
+  border-radius: 0;
+}
+.sd-brand--mono { font-weight: 700; font-family: var(--font-sans); }
+.sd-brand--pkg { color: #fff; }
+.sd-brand--pkg .solar-icon { inline-size: 56%; block-size: 56%; font-size: inherit; }
+.sd-brand--pkg .solar-icon > svg { inline-size: 100%; block-size: 100%; }
+.sd-brand--add {
+  background: var(--sd-control-fill);
+  border: 1.5px dashed var(--sd-control-edge-hover);
+  color: var(--muted);
+  box-shadow: none;
+}
+.sd-brand--add .solar-icon { font-size: 1em; }
+.sd-brand__badge {
+  position: absolute;
+  inset-block-end: 5%;
+  inset-inline: 22%;
+  padding: 1px 0;
+  border-radius: 4px;
+  background: #1d3f8f;
+  color: #fff;
+  font: 700 calc(var(--sd-brand-size, 52px) * 0.17) / 1.1 var(--font-sans);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* ---------- Pinned sites: Dastyar-style app grid (icon + label, no box) ---------- */
+.pinned-section {
+  inline-size: 100%;
+  max-inline-size: calc(760px * var(--sd-scale));
+  margin-inline: auto;
+}
+.pinned-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(100px * var(--sd-scale)), 1fr));
+  justify-items: center;
+  gap: var(--sd-space-5) var(--sd-space-4);
+  inline-size: 100%;
+}
+.pin-tile {
+  --sd-brand-size: calc(52px * var(--sd-scale));
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sd-space-1-5);
+  inline-size: calc(96px * var(--sd-scale));
+  padding: var(--sd-space-1);
+  border: 0;
+  border-radius: calc(var(--sd-card-radius) * 0.6);
+  background: transparent;
+  box-shadow: none;
+  color: var(--foreground);
+  font: inherit;
+  text-decoration: none;
+  cursor: var(--cursor-interactive);
+}
+.pin-tile .pin-favicon {
+  inline-size: var(--sd-brand-size);
+  block-size: var(--sd-brand-size);
+  padding: 0;
+  border: 0;
+  border-radius: 28%;
+  background: none;
+  box-shadow: none;
+  transition: transform 0.2s var(--sd-ease-out);
+}
+.pin-tile:hover .pin-favicon { transform: translateY(-2px); }
+.pin-tile:active .pin-favicon { transform: scale(0.95); }
+.pin-tile .pin-title {
+  inline-size: 100%;
+  font-size: var(--sd-text-micro);
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--foreground);
+  unicode-bidi: plaintext;
+  /* two lines max, fixed height: long Persian names never push the row */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  block-size: 2.9em;
+  overflow: hidden;
+  white-space: normal;
+  text-overflow: ellipsis;
+}
+.pin-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.pin-tile.pin-add .pin-title { color: var(--muted); }
+.pin-tile.pin-add:hover .sd-brand--add { color: var(--accent); border-color: var(--accent); }
+.pin-tile .pin-remove { inset-block-start: 0; inset-inline-start: calc(50% + var(--sd-brand-size) / 2 - 12px); }
+.pin-tile .pin-drag-handle { inset-block-start: 0; inset-inline-end: calc(50% + var(--sd-brand-size) / 2 - 14px); }
+.pin-tile.google-suite-tile, .pin-tile.research-suite-tile, .pin-tile.ai-suite-tile { background: transparent; border: 0; box-shadow: none; }
+
+/* ---------- "+" picker (pin dialog) ---------- */
+.pin-body { display: flex; flex-direction: column; gap: var(--sd-space-5); }
+.pin-catalog { display: flex; flex-direction: column; gap: var(--sd-space-5); }
+.pin-catalog__title {
+  margin: 0 0 var(--sd-space-2);
+  font-size: var(--sd-text-label);
+  font-weight: 600;
+  color: var(--muted);
+}
+.pin-catalog__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: var(--sd-space-2);
+}
+.pin-preset {
+  --sd-brand-size: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sd-space-1-5);
+  min-inline-size: 0;
+  padding: var(--sd-space-2) var(--sd-space-1);
+  border: 1px solid transparent;
+  border-radius: calc(var(--sd-card-radius) * 0.55);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  cursor: var(--cursor-interactive);
+  transition: background-color 0.18s var(--sd-ease-out), border-color 0.18s var(--sd-ease-out);
+}
+.pin-preset:hover { background: var(--sd-control-fill); border-color: var(--sd-control-edge); }
+.pin-preset:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.pin-preset.added { background: var(--accent-soft); border-color: color-mix(in oklab, var(--accent) 45%, transparent); }
+.pin-preset__icon { position: relative; inline-size: var(--sd-brand-size); block-size: var(--sd-brand-size); }
+.pin-preset__check {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-start: -4px;
+  display: none;
+  place-items: center;
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-size: 12px;
+  box-shadow: 0 0 0 2px var(--overlay);
+}
+.pin-preset.added .pin-preset__check { display: grid; }
+.pin-preset__name {
+  max-inline-size: 100%;
+  unicode-bidi: plaintext; /* Latin names ellipsize at their own end */
+  font-size: var(--sd-text-micro);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pin-custom__row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sd-space-3); }
+.pin-custom__preview { --sd-brand-size: 44px; flex: none; inline-size: 44px; block-size: 44px; margin-block-end: 2px; }
+.pin-custom__url { flex: 2 1 14rem; min-inline-size: 0; }
+.pin-custom__name { flex: 1 1 10rem; min-inline-size: 0; }
+
+/* Hub dialogs: brand logos fill the icon slot */
+.google-app-icon-wrap.has-brand {
+  --sd-brand-size: 44px;
+  inline-size: var(--sd-brand-size);
+  block-size: var(--sd-brand-size);
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+/* ---------- Never break a control's label onto two lines ----------
+   Labels stay on one line; rows of controls wrap whole buttons instead.
+   App-icon tiles (pins, presets, wallpapers, theme previews) keep their own two-line labels. */
+:is(button, .primary-btn, .ghost-btn, .ghost-btn-sm, .gcal-sync-pill, .side-tool-btn, .chip, .today-classes-badge,
+    [role="tab"], [role="radio"], .preset-chip, .vu-chip, .sd-filter__option):not(.pin-tile, .pin-preset, .sd-wall, .sd-preset, .sd-swatch, .cal-day, .color-option) {
+  white-space: nowrap;
+}
+:is(.primary-btn, .ghost-btn, .ghost-btn-sm, .gcal-sync-pill, .side-tool-btn, .chip, .today-classes-badge) {
+  flex-shrink: 0;
+  max-inline-size: 100%;
+}
+/* Long chip texts (status badges) ellipsize instead of growing taller */
+:is(.chip, .today-classes-badge) { overflow: hidden; text-overflow: ellipsis; }
+/* Rows of actions: whole buttons move to the next line when space runs out */
+:is(.schedule-actions, .schedule-header-actions, .sd-modal__footer, .vu-header-actions, .class-form-actions,
+    .pin-form-actions, .focus-actions, .absence-actions, .sd-wall-tools, .sd-appearance-head, .settings-section-header) {
+  flex-wrap: wrap;
+  row-gap: var(--sd-space-2);
+}
+
+/* ---------- Clock-side pills: content centred ---------- */
+.side-tool-btn { justify-content: center; text-align: center; }
+
+/* ---------- Notification dot sits on the bell, inside the header island ---------- */
+.clock-top-actions .notif-trigger-btn { position: relative; }
+.clock-top-actions .notif-trigger-btn .notif-pulse-dot {
+  top: 4px !important;
+  right: 4px !important;
+  left: auto !important;
+}
+
+/* ---------- Clock stage never spills out of the centre column ----------
+   The centre column narrows on laptop widths (~1280px): when the clock plus both
+   wings no longer fit, the wings drop under the clock as centred rows of pills. */
+.clock-block { container: clock / inline-size; inline-size: 100%; }
+@container clock (max-width: 480px) {
+  .clock-stage { flex-wrap: wrap; justify-content: center; gap: var(--sd-space-2); }
+  .clock-core { order: -1; flex-basis: 100%; min-width: 0; }
+  .clock-wing { flex-direction: row; flex-wrap: wrap; justify-content: center; inline-size: auto; }
+  .clock-wing .side-tool-btn { inline-size: auto; }
+}

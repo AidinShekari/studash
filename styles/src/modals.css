@@ -1,0 +1,385 @@
+/* ===============================================================
+   Modals: one visual system for all 15 dialogs.
+   Structure comes from ui-kit.js (enhanceDialog): header · optional
+   sub-header (tabs) · scrolling body · sticky footer. This file owns
+   the look; per-dialog sections below only style their content.
+   Loaded after components.css in the studash layer.
+   =============================================================== */
+
+/* ---------- Shell ---------- */
+dialog.sd-modal {
+  --sd-modal-padding: var(--sd-space-6);
+  inline-size: min(100% - 2 * var(--sd-space-4), var(--sd-modal-width, 36rem));
+  /* top margin (see :modal below) + a 16px gap at the bottom */
+  max-block-size: min(100dvh - clamp(var(--sd-space-4), 8vh, 72px) - var(--sd-space-4), 880px);
+  border: 1px solid var(--sd-glass-edge);
+  border-radius: var(--sd-card-radius);
+  background: var(--overlay);
+  box-shadow: 0 32px 72px -16px rgba(0, 0, 0, 0.55), inset 0 1px 1px 0 var(--sd-highlight);
+  overflow: visible; /* select popovers render inside the dialog: never clip them */
+}
+/* Header/footer tints follow the rounded corners themselves (no overflow clipping) */
+.sd-modal .sd-modal__header { border-start-start-radius: inherit; border-start-end-radius: inherit; }
+.sd-modal .sd-modal__footer { border-end-start-radius: inherit; border-end-end-radius: inherit; }
+/* Cheap backdrop: a dim, no blur (blurring the whole dashboard on open was the lag) */
+dialog.sd-modal::backdrop {
+  background: color-mix(in oklab, var(--background) 80%, transparent);
+  backdrop-filter: none;
+}
+dialog.sd-modal[open] { animation: sd-modal-in 0.22s var(--sd-ease-out); }
+
+/* Anchored near the top, not centred: when content grows (errors, results, tabs) the
+   dialog extends downward and its header never moves. */
+dialog.sd-modal:modal {
+  margin-block: clamp(var(--sd-space-4), 8vh, 72px) auto;
+}
+/* Dialogs whose content changes (tabs, loading → populated → empty → error) get a
+   fixed, viewport-aware height: the shell stays put and only the body scrolls.
+   Header and footer sit outside the scroller, so actions stay reachable on short screens. */
+dialog.sd-modal:is(#courseHubDialog, #ideaLabDialog, #notesDialog, #settingsDialog, #studyReportModal) {
+  block-size: min(100dvh - 2 * clamp(var(--sd-space-4), 8vh, 72px), 760px);
+}
+dialog.sd-modal :is(.sd-modal__header, .sd-modal__subheader, .sd-modal__footer) { flex: none; }
+dialog.sd-modal .sd-modal__body { flex: 1 1 auto; min-block-size: 0; }
+@keyframes sd-modal-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.sd-modal[open] { animation: none; }
+}
+
+/* ---------- Header ---------- */
+.sd-modal .sd-modal__header {
+  align-items: center;
+  /* symmetric block padding: the close button (centred at 50%) lines up with the title */
+  padding: var(--sd-space-5) var(--sd-modal-padding);
+  padding-inline-end: calc(var(--sd-modal-padding) + var(--sd-scrollbar, 0px) + 34px + var(--sd-space-3));
+  border-block-end: 1px solid var(--sd-hairline);
+  background: color-mix(in oklab, var(--surface-secondary) 35%, transparent);
+}
+.sd-modal .sd-modal__header > :first-child:not(h1, h2, h3) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+/* Block, not flex: a flex heading split "icon + اتصال" and "به سامانه VU" into two lines */
+.sd-modal .modal__heading {
+  display: block;
+  margin: 0;
+  font-size: var(--sd-text-modal-title);
+  font-weight: 700;
+  line-height: 1.4;
+}
+/* Icon + title rows used by the hub/notes/idea/focus headers */
+.sd-modal :is(.google-header-logo, .google-apps-icon-title, .notes-title-group, .idea-lab-title-group, .focus-modal-title-group > :first-child) {
+  flex-direction: row;
+  text-align: start;
+  display: flex;
+  align-items: center;
+  gap: var(--sd-space-2-5, 10px);
+  min-inline-size: 0;
+}
+/* Any leading icon in a modal title becomes a soft accent badge */
+.sd-modal .modal__heading > svg:first-child,
+.sd-modal .modal__heading > .solar-text-lead:first-child > svg:first-child,
+.sd-modal .sd-modal__header :is(.hub-header-icon, .google-header-logo > .solar-icon, .report-title-icon, .focus-flame-icon, .notes-icon-badge, .idea-lab-icon-badge) {
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 34px;
+  block-size: 34px;
+  padding: 7px;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-foreground);
+  font-size: 18px;
+  display: inline-grid;
+  place-items: center;
+}
+/* In-title badges sit inline before the text */
+.sd-modal .modal__heading > svg:first-child,
+.sd-modal .modal__heading > .solar-text-lead:first-child > svg:first-child {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-end: var(--sd-space-2);
+}
+.sd-modal .modal__heading > .solar-text-lead:first-child { display: inline; }
+.sd-modal .sd-modal__header > :is(.idea-lab-title-group, .notes-title-group):first-child {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--sd-space-3);
+}
+.sd-modal .sd-modal__header > :is(.idea-lab-title-group, .notes-title-group) > div { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+.sd-modal .idea-lab-header.sd-modal__header,
+.sd-modal .idea-lab-title-group { align-items: center; justify-content: flex-start; text-align: start; }
+.sd-modal .sd-modal__header :is([class$="-subtitle"], [class*="-subtitle "], .settings-subtitle, .notes-subtitle, .google-apps-subtitle, .focus-today-stat) {
+  margin: 0;
+  font-size: var(--sd-text-caption);
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* Close: one 34px round button, same spot in every dialog */
+.sd-modal .modal__close-trigger {
+  inset-inline-end: calc(var(--sd-modal-padding) + var(--sd-scrollbar, 0px) - 6px);
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  padding: 0;
+  border: 1px solid var(--sd-control-edge);
+  border-radius: 50%;
+  background: var(--sd-control-fill);
+  color: var(--muted);
+  font-size: 16px;
+  cursor: var(--cursor-interactive);
+  transition: background-color 0.18s var(--sd-ease-out), color 0.18s var(--sd-ease-out), border-color 0.18s var(--sd-ease-out);
+}
+.sd-modal .modal__close-trigger .solar-icon { font-size: 16px; }
+.sd-modal .modal__close-trigger:hover { background: var(--danger-soft, var(--sd-control-fill-hover)); color: var(--danger, var(--foreground)); border-color: transparent; }
+.sd-modal .modal__close-trigger:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Hero headers (onboarding, tour) keep the close button top-aligned */
+.sd-modal :is(.onboard-header, .feature-tour-header) .modal__close-trigger { inset-block-start: var(--sd-space-5); translate: none; }
+
+/* ---------- Sub-header (tabs) ---------- */
+.sd-modal__subheader { margin: var(--sd-space-4) var(--sd-modal-padding) 0; margin-inline-end: calc(var(--sd-modal-padding) + var(--sd-scrollbar, 0px)); }
+/* Course hub tabs are a full-bleed band carrying the padding themselves */
+.sd-modal .course-hub-nav.sd-modal__subheader { margin: 0; padding-inline: var(--sd-modal-padding) calc(var(--sd-modal-padding) + var(--sd-scrollbar, 0px)); }
+
+/* ---------- Body ---------- */
+.sd-modal .sd-modal__body {
+  padding: var(--sd-space-5) var(--sd-modal-padding) var(--sd-space-6);
+  gap: var(--sd-space-5);
+  overflow-y: auto;
+  scrollbar-gutter: stable; /* width measured into --sd-scrollbar by ui-kit.js */
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent) transparent;
+}
+/* Nested containers inside a modal never blur (blur inside a scroller is expensive) */
+.sd-modal .sd-modal__body :is(.sd-card, .card, .sd-surface) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Legacy inner wrappers carried their own padding/background: neutralise */
+.sd-modal :is(.google-apps-container, .focus-modal-container, .settings-container, .pin-form, .class-form) {
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+/* ---------- Footer ---------- */
+.sd-modal .sd-modal__footer {
+  align-items: center;
+  gap: var(--sd-space-2);
+  padding: var(--sd-space-3) var(--sd-modal-padding);
+  padding-inline-end: calc(var(--sd-modal-padding) + var(--sd-scrollbar, 0px));
+  border-block-start: 1px solid var(--sd-hairline);
+  background: color-mix(in oklab, var(--surface-secondary) 35%, transparent);
+}
+.sd-modal .sd-modal__footer > * { flex: none; }
+
+/* ---------- Form fields inside modals ---------- */
+.sd-modal :is(.form-row) { display: flex; flex-wrap: wrap; gap: var(--sd-space-3); }
+.sd-modal :is(.form-row) > * { flex: 1 1 12rem; min-inline-size: 0; }
+.sd-modal .form-group { display: flex; flex-direction: column; gap: var(--sd-space-1-5); min-inline-size: 0; }
+.sd-modal .form-group > span:first-child { font-size: var(--sd-text-label); font-weight: 600; color: var(--foreground); }
+
+/* ---------- Grids of app cards (Google / Research / AI hubs) ---------- */
+.sd-modal .google-apps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: var(--sd-space-2);
+  padding: 0;
+}
+.sd-modal .google-app-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sd-space-2);
+  min-inline-size: 0;
+  padding: var(--sd-space-3) var(--sd-space-2);
+  border: 1px solid transparent;
+  border-radius: calc(var(--sd-card-radius) * 0.6);
+  background: transparent;
+  box-shadow: none;
+  color: var(--foreground);
+  text-decoration: none;
+  transition: background-color 0.18s var(--sd-ease-out), border-color 0.18s var(--sd-ease-out);
+}
+.sd-modal .google-app-card:hover { background: var(--sd-control-fill); border-color: var(--sd-control-edge); transform: none; }
+.sd-modal .google-app-name {
+  max-inline-size: 100%;
+  font-size: var(--sd-text-micro);
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  unicode-bidi: plaintext;
+}
+
+/* ---------- Per-dialog content ---------- */
+/* Class: six colour swatches on one line */
+#classDialog .color-palette { display: flex; flex-wrap: nowrap; gap: var(--sd-space-2); }
+#classDialog .color-option { flex: none; }
+
+/* Notes: search bar is a single field with the icon inside */
+#notesDialog .notes-search-bar { position: relative; display: flex; align-items: center; }
+#notesDialog .notes-search-bar > svg, #notesDialog .notes-search-bar > .solar-icon {
+  position: absolute;
+  inset-inline-start: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+#notesDialog .notes-search-bar input { padding-inline-start: 36px; inline-size: 100%; }
+
+/* Focus timer: ring + controls side by side, stacking on narrow sheets */
+#focusModal .focus-modal-body, #focusModal .focus-main { gap: var(--sd-space-5); }
+
+/* VU / Pooya login: comfortable single column */
+:is(#vuLoginDialog, #pooyaDialog) .sd-modal__body { gap: var(--sd-space-4); }
+
+/* ---------- Narrow screens: bottom sheet ---------- */
+@media (max-width: 640px) {
+  dialog.sd-modal {
+    --sd-modal-padding: var(--sd-space-4);
+    inline-size: 100%;
+    max-inline-size: 100%;
+    max-block-size: 92dvh;
+    margin: auto 0 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    border-block-end: 0;
+  }
+  dialog.sd-modal:modal { margin: auto 0 0; max-block-size: 92dvh; }
+  dialog.sd-modal[open] { animation-name: sd-sheet-in; }
+  dialog.sd-modal:is(#courseHubDialog, #ideaLabDialog, #notesDialog, #settingsDialog, #studyReportModal) { block-size: 92dvh; }
+  @keyframes sd-sheet-in {
+    from { transform: translateY(24px); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
+  .sd-modal .sd-modal__header { padding-block: var(--sd-space-4); }
+  .sd-modal .sd-modal__body { padding-block: var(--sd-space-4) var(--sd-space-5); }
+  .sd-modal .sd-modal__footer > :is(.primary-btn, .ghost-btn, button) { flex: 1 1 auto; }
+}
+
+/* Course hub: title block, edit button and close button share one centred row */
+#courseHubDialog .course-hub-header.sd-modal__header { align-items: center; }
+#courseHubDialog .course-hub-header-actions { align-self: center; }
+
+/* Hero headers (onboarding, tour) stay centred: equal lanes on both sides */
+.sd-modal :is(.onboard-header, .feature-tour-header).sd-modal__header {
+  padding-inline: calc(var(--sd-modal-padding) + var(--sd-scrollbar, 0px) + 34px + var(--sd-space-3));
+}
+
+/* Course hub: accent bar beside the title (not stacked above it) */
+.sd-modal .sd-modal__header > .course-hub-title-group:first-child {
+  flex-direction: row;
+  align-items: stretch;
+  gap: var(--sd-space-3);
+}
+#courseHubDialog .course-hub-color-bar { inline-size: 4px; block-size: auto; align-self: stretch; border-radius: 4px; }
+#courseHubDialog .course-hub-title-group > div:last-child { display: flex; flex-direction: column; gap: var(--sd-space-1); }
+
+/* Notes composer: a card inside the body edges, like every other dialog's content */
+#notesDialog .note-create-form {
+  padding: var(--sd-space-4);
+  border: 1px solid var(--sd-hairline);
+  border-radius: calc(var(--sd-card-radius) * 0.6);
+  background: color-mix(in oklab, var(--surface-secondary) 55%, transparent);
+}
+
+/* ===============================================================
+   Course modal: one predictable grid for title + metadata
+   =============================================================== */
+#courseHubDialog .course-hub-title-group > div:last-child { min-inline-size: 0; }
+/* Title: all available width, up to two lines, then an ellipsis (expand on tap/Enter) */
+#courseHubDialog #hubCourseTitle {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  line-height: 1.5;
+}
+/* Metadata: icon column + text column; icons align with the first text line */
+#courseHubDialog .course-hub-meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--sd-space-1-5) var(--sd-space-3);
+  align-items: start;
+  font-size: var(--sd-text-caption);
+  line-height: 1.7;
+}
+#courseHubDialog .course-hub-meta > span {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sd-icon-gap);
+  min-inline-size: 0;
+}
+#courseHubDialog .course-hub-meta > span > .solar-icon {
+  flex: none;
+  margin-block-start: calc((1lh - 1.2em) / 2);
+  color: var(--muted);
+}
+#courseHubDialog .course-hub-meta > .chip > .solar-icon { margin-block-start: 0; color: inherit; }
+#courseHubDialog .course-hub-meta > .chip { align-self: start; align-items: center; }
+/* Sessions take the full row and wrap: one session per line, never cut */
+#courseHubDialog #hubSessionsInfo { grid-column: 1 / -1; }
+#courseHubDialog #hubSessionsInfo .hub-meta-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+.hub-session { display: block; }
+.hub-session bdi[dir="ltr"] { font-variant-numeric: tabular-nums; }
+
+/* Expandable truncated text (title, instructor): focusable when cut, full text on toggle */
+[data-expandable].is-truncated { cursor: pointer; border-radius: 4px; }
+[data-expandable].is-truncated:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* (id-qualified too: the course hub's nowrap/ellipsis rule is id-specific) */
+[data-expandable].is-expanded,
+#courseHubDialog [data-expandable].is-expanded,
+#courseHubDialog #hubCourseTitle.is-expanded,
+#courseHubDialog .course-hub-meta .hub-meta-label.is-expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  cursor: pointer;
+}
+
+/* ---------- Tabs: one line each; a scrolling bar instead of wrapping ---------- */
+.sd-modal [role="tablist"] {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.sd-modal [role="tablist"]::-webkit-scrollbar { display: none; }
+.sd-modal [role="tablist"] > [role="tab"] { flex: 0 0 auto; white-space: nowrap; }
+/* Course hub: tab counts as small badges, not "( ۰ )" */
+#courseHubDialog .hub-tab-btn { display: inline-flex; align-items: center; gap: var(--sd-icon-gap); }
+#courseHubDialog .hub-tab-btn .tab-badge { unicode-bidi: isolate; }
+
+/* ---------- Standard rhythm inside modal bodies ---------- */
+.sd-modal .sd-modal__body :is(form, .form-stack) { display: flex; flex-direction: column; gap: var(--sd-stack-gap); }
+.sd-modal .sd-modal__body :is(.form-row, .form-actions, [class$="-actions"]) { gap: var(--sd-space-2) var(--sd-space-3); }
+
+/* Course task form: the title gets the most room; type and date share the rest and
+   drop to their own line on narrow sheets instead of squeezing the title */
+#courseHubDialog .hub-task-form .form-row > #hubTaskTitle { flex: 3 1 16rem; min-inline-size: min(100%, 16rem); }
+#courseHubDialog .hub-task-form .form-row > :not(#hubTaskTitle) { flex: 1 1 10rem; }

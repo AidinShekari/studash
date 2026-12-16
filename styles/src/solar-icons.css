@@ -9,8 +9,12 @@
   vertical-align: -0.18em;
   line-height: 1;
 }
-svg[data-solar-rendered] { display: inline-block; }
+/* Glyphs swapped into running text stay inline (Tailwind preflight makes every svg a block,
+   which stacked the icon above its label in headers, tabs, selects and checkboxes). */
+svg[data-solar-rendered] { display: inline-block; vertical-align: -0.2em; }
+/* Icon + first word travel together; icon at the inline start (right in RTL), one shared gap */
 .solar-text-lead { unicode-bidi: isolate; }
+.solar-text-lead > svg { margin-inline-end: var(--sd-icon-gap, 0.375em); }
 
 .google-app-icon-wrap .solar-icon, .pin-favicon .solar-icon { font-size: 30px; }
 .google-header-logo .solar-icon { font-size: 24px; }
@@ -19,3 +23,19 @@ svg[data-solar-rendered] { display: inline-block; }
 .solar-icon.pp-spinner { animation: sd-solar-spin 1s linear infinite; }
 @keyframes sd-solar-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .solar-icon.pp-spinner { animation: none; } }
+
+/* Keep control labels and their leading icons together in compact layouts. */
+:where(dialog) :is(.button, .ghost-btn, .ghost-btn-sm, .primary-btn, .hub-tab-btn, .absence-btn) {
+  white-space: nowrap;
+}
+#courseHubDialog .hub-tab-btn { flex: 0 0 auto; }
+#courseHubDialog [role="tablist"] {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  overflow-x: auto;
+  max-inline-size: 100%;
+  scrollbar-width: thin;
+}
+#courseHubDialog .absence-actions { flex-wrap: wrap; }
+#absenceSource { margin-block: 6px 0; font-size: var(--sd-text-caption); }
+#courseHubDialog .absence-actions [hidden] { display: none; }

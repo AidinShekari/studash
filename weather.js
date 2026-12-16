@@ -411,31 +411,8 @@
     const popover = document.getElementById("weatherPopover");
     const refreshBtn = document.getElementById("weatherRefreshBtn");
 
-    if (pill && popover) {
-      pill.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const willOpen = popover.hidden;
-        // Close other top popovers if opening
-        if (willOpen) {
-          const notifDropdownMenu = document.getElementById("notifDropdownMenu");
-          if (notifDropdownMenu) {
-            notifDropdownMenu.hidden = true;
-            document.getElementById("notifTriggerBtn")?.setAttribute("aria-expanded", "false");
-          }
-          const quickToolsMenu = document.getElementById("quickToolsMenu");
-          if (quickToolsMenu) {
-            quickToolsMenu.hidden = true;
-            document.getElementById("quickToolsTriggerBtn")?.setAttribute("aria-expanded", "false");
-          }
-        }
-        popover.hidden = !willOpen;
-      });
-
-      document.addEventListener("click", (e) => {
-        if (!popover.hidden && !popover.contains(e.target) && !pill.contains(e.target)) {
-          popover.hidden = true;
-        }
-      });
+    if (pill && popover && global.SDUI) {
+      global.SDUI.popover(pill, popover); // shared toggle / outside-click / Escape
     }
 
     if (refreshBtn) {

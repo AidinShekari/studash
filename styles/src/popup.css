@@ -3,8 +3,11 @@
    classes plus a small layout layer. Chrome caps popups at 800×600;
    the layout is a single 372px column that scrolls inside that box.
    =============================================================== */
-html:has(body.pp) { height: auto; }
+/* Only the body scrolls inside the popup: a second, page-level scrollbar made the
+   document 11px wider than the 372px popup and shifted everything sideways. */
+html:has(body.pp) { height: auto; overflow: hidden; }
 body.pp {
+  box-sizing: border-box;
   width: 372px;
   height: auto;
   min-height: 0; /* legacy body rule sets 100vh, which breaks popup sizing */
@@ -95,7 +98,11 @@ body.pp {
 .pp-list li a:hover { background: var(--surface-hover); border-color: var(--border-secondary); }
 .pp-list li a > div { min-width: 0; }
 .pp-item-title { display: block; font-weight: 600; font-size: var(--sd-text-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pp-item-course { font-size: 11px; color: var(--muted); }
+.pp-item-course { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Mixed Persian/English names keep their own direction; ellipsis lands at their end */
+.pp-item-title { display: flex; align-items: center; gap: var(--sd-icon-gap); min-width: 0; }
+.pp-item-title .pp-item-icon { flex: none; color: var(--muted); }
+.pp-item-title__text, .pp-item-course { unicode-bidi: plaintext; text-align: start; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pp-due {
   flex: none; white-space: nowrap; font-size: 11px; font-weight: 600;
   padding: 2px 8px; border-radius: 999px;

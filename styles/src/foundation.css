@@ -29,6 +29,13 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* v1.0 numerals: Latin-digit readouts (clock, focus timer, preset minutes, tool badges)
+   use the system display face; Persian text everywhere else stays in Vazirmatn. */
+.clock, .focus-time-display, .preset-num, .quick-tool-badge-pill, .side-tool-badge, .idea-header-badge {
+  font-family: var(--font-numeric);
+}
+.focus-time-display, .preset-num { letter-spacing: -0.01em; }
+
 ::selection {
   background: var(--accent-soft-hover);
   color: var(--foreground);
@@ -184,7 +191,7 @@ a { color: inherit; }
   min-height: var(--sd-control-height);
   padding: 0 calc(var(--spacing) * 3.5);
   border: 1px solid var(--sd-btn-border);
-  border-radius: calc(var(--radius) * 1.5);
+  border-radius: var(--sd-control-radius);
   background: var(--sd-btn-bg);
   color: var(--sd-btn-fg);
   font-family: inherit;
@@ -193,15 +200,16 @@ a { color: inherit; }
   line-height: 1.2;
   white-space: nowrap;
   cursor: var(--cursor-interactive);
-  box-shadow: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+  box-shadow: var(--sd-btn-shadow, none);
+  transition: background-color 0.2s var(--sd-ease-out), border-color 0.2s var(--sd-ease-out), color 0.2s var(--sd-ease-out),
+    box-shadow 0.2s var(--sd-ease-out), transform 0.2s var(--sd-ease-out);
 }
 :is(.primary-btn, .ghost-btn, .ghost-btn-sm, .gcal-sync-pill, .onboard-btn, .tour-btn, .focus-action-main-btn,
     .note-add-btn, .report-launch-btn, .notes-launch-btn, .focus-launch-btn, .exam-banner-btn, .idea-action-btn):hover {
   background: var(--sd-btn-hover);
   color: var(--sd-btn-fg);
-  border-color: var(--sd-btn-border);
-  transform: none;
+  border-color: var(--sd-btn-border-hover, var(--sd-btn-border));
+  transform: translateY(-1px);
 }
 :is(.primary-btn, .ghost-btn, .ghost-btn-sm, .gcal-sync-pill, .onboard-btn, .tour-btn, .focus-action-main-btn,
     .note-add-btn, .report-launch-btn, .notes-launch-btn, .focus-launch-btn, .exam-banner-btn, .idea-action-btn):active {
@@ -219,13 +227,18 @@ a { color: inherit; }
   --sd-btn-bg: var(--accent);
   --sd-btn-fg: var(--accent-foreground);
   --sd-btn-hover: var(--accent-hover);
+  --sd-btn-shadow: 0 4px 14px -4px color-mix(in oklab, var(--accent) 55%, transparent), inset 0 1px 0 0 rgba(255, 255, 255, 0.25);
 }
-/* Secondary (outlined) */
+/* Secondary (frosted pill) */
 .ghost-btn, .tour-btn, .report-launch-btn, .notes-launch-btn, .focus-launch-btn, .idea-action-btn {
-  --sd-btn-bg: var(--surface);
+  --sd-btn-bg: var(--sd-control-fill);
   --sd-btn-fg: var(--foreground);
-  --sd-btn-hover: var(--surface-hover);
-  --sd-btn-border: var(--border);
+  --sd-btn-hover: var(--sd-control-fill-hover);
+  --sd-btn-border: var(--sd-control-edge);
+  --sd-btn-border-hover: var(--sd-control-edge-hover);
+  --sd-btn-shadow: var(--sd-control-shadow), inset 0 1px 0.5px var(--sd-highlight);
+  -webkit-backdrop-filter: blur(var(--sd-blur-control)) saturate(170%);
+  backdrop-filter: blur(var(--sd-blur-control)) saturate(170%);
 }
 /* Soft (small, accent-tinted) */
 .ghost-btn-sm, .gcal-sync-pill, .exam-banner-btn {
@@ -235,7 +248,6 @@ a { color: inherit; }
   min-height: var(--sd-control-height-sm);
   padding: 0 calc(var(--spacing) * 2.75);
   font-size: 12px;
-  border-radius: calc(var(--radius) * 1.25);
 }
 /* Danger text buttons */
 .sd-btn-danger {
@@ -263,7 +275,7 @@ a { color: inherit; }
   line-height: 1;
   cursor: var(--cursor-interactive);
   box-shadow: none;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.22s var(--sd-ease-out), color 0.22s var(--sd-ease-out), box-shadow 0.22s var(--sd-ease-out);
 }
 :is(.dialog-close-btn, .nav-btn, .class-action-btn, .note-action-btn, .quick-tools-trigger-btn,
     .vu-sync-btn, .session-remove-btn, .hub-exam-delete-btn, .profile-edit-btn, .task-remove, .quick-tool-pin-btn):hover {
@@ -303,10 +315,10 @@ a { color: inherit; }
   display: flex;
   gap: 2px;
   padding: 3px;
-  border: 0;
-  border-radius: calc(var(--radius) * 1.5);
-  background: var(--default);
-  box-shadow: none;
+  border: 1px solid var(--sd-hairline);
+  border-radius: var(--sd-control-radius);
+  background: var(--sd-segment-track);
+  box-shadow: var(--sd-segment-track-shadow);
 }
 .tasks-tab-btn, .cal-mode-btn, .sched-mode-btn, .idea-tab-btn, .focus-preset-btn, .hub-tab-btn, .sd-segmented > button {
   display: inline-flex;
@@ -316,8 +328,8 @@ a { color: inherit; }
   flex: 1 1 auto;
   min-height: calc(var(--spacing) * 8);
   padding: 0 calc(var(--spacing) * 3);
-  border: 0;
-  border-radius: calc(var(--radius) * 1.25);
+  border: 1px solid transparent;
+  border-radius: var(--sd-control-radius);
   background: transparent;
   color: var(--muted);
   font-family: inherit;
@@ -335,14 +347,10 @@ a { color: inherit; }
 :is(.tasks-tab-btn, .cal-mode-btn, .sched-mode-btn, .idea-tab-btn, .focus-preset-btn, .hub-tab-btn).active,
 .sd-segmented > button[aria-checked="true"],
 .sd-segmented > button[aria-selected="true"] {
-  background: var(--segment);
-  color: var(--segment-foreground);
-  box-shadow: var(--surface-shadow);
-}
-.dark :is(.tasks-tab-btn, .cal-mode-btn, .sched-mode-btn, .idea-tab-btn, .focus-preset-btn, .hub-tab-btn).active,
-.dark .sd-segmented > button[aria-checked="true"] {
-  background: color-mix(in oklab, var(--foreground) 15%, var(--default));
-  color: var(--foreground);
+  background: var(--sd-segment-thumb);
+  border-color: var(--sd-hairline);
+  color: var(--sd-segment-thumb-fg);
+  box-shadow: 0 2px 10px -2px rgba(0, 0, 0, 0.25), inset 0 1px 0.5px var(--sd-highlight);
 }
 .tab-badge {
   min-width: 18px;
@@ -669,3 +677,47 @@ dialog.sd-modal::backdrop { background: var(--backdrop); backdrop-filter: blur(4
 .sd-choice .sd-choice__check { display: flex; align-items: center; gap: var(--sd-space-2); font-size: var(--sd-text-label); color: var(--muted); cursor: var(--cursor-interactive); }
 .sd-choice .sd-choice__check input { inline-size: 1rem; block-size: 1rem; flex: none; }
 .sd-choice .sd-choice__actions { flex-wrap: wrap; }
+
+/* Keep modal headings, metadata and action controls on their own aligned lines. */
+#courseHubDialog .course-hub-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--sd-space-2);
+}
+#courseHubDialog .course-hub-color-bar { flex: none; }
+#courseHubDialog .course-hub-title-group > div:last-child { flex: 1 1 auto; }
+#courseHubDialog .course-hub-meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--sd-space-1) var(--sd-space-2);
+}
+#courseHubDialog .course-hub-meta > span {
+  display: flex;
+  align-items: center;
+  gap: var(--sd-space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+#courseHubDialog .course-hub-meta > [hidden] { display: none; }
+#courseHubDialog :is(#hubSessionsInfo, #hubStudyTimeBadge) { grid-column: 1 / -1; }
+#courseHubDialog #hubStudyTimeBadge { justify-self: start; }
+#courseHubDialog :is(#hubCourseTitle, .hub-meta-label) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#courseHubDialog .course-hub-header-actions { flex-wrap: nowrap; }
+#courseHubDialog #hubEditClassBtn { display: inline-flex; align-items: center; gap: var(--sd-space-1); }
+#courseHubDialog .hub-task-form .form-row > :is(input, select, button),
+#courseHubDialog .hub-tab-content form button { min-width: 0; max-inline-size: 100%; }
+.sd-modal :is(.sd-modal__footer, .course-hub-header-actions) > button {
+  flex: 0 0 auto;
+  min-inline-size: max-content;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  #courseHubDialog .course-hub-header { grid-template-columns: minmax(0, 1fr); }
+  #courseHubDialog .course-hub-header-actions { justify-self: start; }
+}

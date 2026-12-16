@@ -14,6 +14,7 @@
 //    focus and focus return to the opener. It is NOT the React Modal
 //    component; behaviour comes from the browser's dialog element.
 //  • Forms: inline Persian validation messages using .field-error.
+//  • SDUI.emoji / SDUI.emojify: Apple-style emoji images on non-Apple OSes.
 // ===============================================================
 (function (global) {
   const SDUI = {};
@@ -103,30 +104,77 @@
   // ---------------------------------------------------------------
   // Modals
   // ---------------------------------------------------------------
-  // Width classes (sd-modal--sm 28rem · md 32rem · lg 36rem · xl 44rem · 2xl 50rem)
-  const MODAL_SIZE = {
-    vuLoginDialog: "sm",
-    pooyaDialog: "sm",
-    onboardDialog: "md",
-    pinDialog: "lg",
-    classDialog: "lg",
-    googleAppsDialog: "lg",
-    researchHubDialog: "lg",
-    aiHubDialog: "lg",
-    ideaLabDialog: "2xl",
-    notesDialog: "2xl",
-  }; // everything else: xl (settings, course hub, focus, report, tour)
+  // Modal system (styles/src/modal-system.css, docs/design-system.md).
+  // Every <dialog> gets a size, a variant and a dismiss policy. Markup can override
+  // the defaults below with data-size, data-variant and data-dismiss attributes.
+  //   size:    sm 26rem · md 32rem · lg 38rem · xl 44rem · 2xl 52rem
+  //   variant: form · hero · workspace · grid · editor · confirm
+  //   dismiss: "backdrop" (Escape + backdrop click) · "escape" (Escape only) · "none"
+  const MODAL_DEFAULTS = {
+    vuLoginDialog: ["sm", "form", "escape"],
+    pooyaDialog: ["sm", "form", "escape"],
+    pinDialog: ["md", "form", "escape"],
+    classDialog: ["lg", "form", "escape"],
+    onboardDialog: ["lg", "hero", "none"],
+    featureTourDialog: ["xl", "hero", "escape"],
+    settingsDialog: ["xl", "workspace", "backdrop"],
+    courseHubDialog: ["xl", "workspace", "escape"],
+    focusModal: ["lg", "workspace fit", "backdrop"],
+    studyReportModal: ["xl", "workspace", "backdrop"],
+    googleAppsDialog: ["lg", "grid", "backdrop"],
+    researchHubDialog: ["lg", "grid", "backdrop"],
+    aiHubDialog: ["lg", "grid", "backdrop"],
+    ideaLabDialog: ["2xl", "workspace", "backdrop"],
+    notesDialog: ["2xl", "workspace", "backdrop"],
+    noteFullDialog: ["xl", "editor", "escape"],
+  };
+  const DEFAULT_MODAL = ["xl", "workspace", "escape"];
+
+  const CLOSE_ICON =
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>';
+
+  // Backdrop click = the click landed on the <dialog> element itself AND outside its box.
+  // Clicks on content (including pickers portaled inside the dialog but drawn outside
+  // its box) never have the dialog as target, so they can't close it.
+  function isBackdropClick(dialog, e) {
+    if (e.target !== dialog) return false;
+    if (!e.clientX && !e.clientY) return false; // keyboard-activated click
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  }
+
+  function applyDismissPolicy(dialog) {
+    if (dialog._sdDismiss) return;
+    dialog._sdDismiss = true;
+    // pointerdown + click on the backdrop: ignore drags that start inside (text selection).
+    let downOnBackdrop = false;
+    dialog.addEventListener("pointerdown", (e) => { downOnBackdrop = isBackdropClick(dialog, e); });
+    dialog.addEventListener("click", (e) => {
+      const ok = downOnBackdrop && isBackdropClick(dialog, e);
+      downOnBackdrop = false;
+      if (ok && dialog.dataset.dismiss === "backdrop") dialog.close();
+    });
+    dialog.addEventListener("cancel", (e) => {
+      if (dialog.dataset.dismiss === "none") e.preventDefault();
+    });
+  }
 
   function enhanceDialog(dialog) {
     if (dialog._sdEnhanced) return;
     dialog._sdEnhanced = true;
-    dialog.classList.add("modal__dialog", "sd-modal", `sd-modal--${MODAL_SIZE[dialog.id] || "xl"}`);
+    const [size, variant, dismiss] = MODAL_DEFAULTS[dialog.id] || DEFAULT_MODAL;
+    if (!dialog.dataset.size) dialog.dataset.size = size;
+    if (!dialog.dataset.variant) dialog.dataset.variant = variant;
+    if (!dialog.dataset.dismiss) dialog.dataset.dismiss = dismiss;
+    dialog.classList.add("modal__dialog", "sd-modal", `sd-modal--${dialog.dataset.size}`);
+    for (const v of dialog.dataset.variant.split(/\s+/)) if (v) dialog.classList.add(`sd-modal--${v}`);
+    applyDismissPolicy(dialog);
 
     const panel = dialog.children.length === 1 ? dialog.firstElementChild : dialog;
     if (panel !== dialog) panel.classList.add("sd-modal__panel");
     const kids = [...panel.children];
 
-    const header = kids.find((k) => k.matches("header, .dialog-header, .onboard-header"));
+    const header = kids.find((k) => k.matches("header, .dialog-header, .onboard-header, .note-full-header"));
     if (header) {
       header.classList.add("modal__header", "sd-modal__header");
       const heading = header.querySelector("h1, h2, h3");
@@ -138,7 +186,9 @@
       const close = header.querySelector('.dialog-close-btn, [id$="CloseBtn"], button[aria-label="بستن"]');
       if (close) {
         close.classList.add("close-button", "modal__close-trigger");
-        if (!close.getAttribute("aria-label")) close.setAttribute("aria-label", "بستن");
+        close.setAttribute("aria-label", close.getAttribute("aria-label") || "بستن");
+        if (!close.title) close.title = "بستن";
+        if (!close.querySelector("svg")) close.innerHTML = CLOSE_ICON;
       }
     }
 
@@ -149,7 +199,7 @@
     }
     let end = kids.length;
     const last = kids[kids.length - 1];
-    if (last && last !== header && end - 1 >= start && /(^|\s)[\w-]*-actions(\s|$)/.test(last.className)) {
+    if (last && last !== header && end - 1 >= start && /(^|\s)[\w-]*-(actions|footer)(\s|$)/.test(last.className)) {
       last.classList.add("modal__footer", "sd-modal__footer");
       end = kids.length - 1;
     }
@@ -187,6 +237,8 @@
       if (body) body.scrollTop = 0;
     }
   }
+
+  SDUI.isBackdropClick = isBackdropClick;
 
   SDUI.enhanceDialogs = function (root = document) {
     root.querySelectorAll("dialog").forEach(enhanceDialog);
@@ -315,7 +367,10 @@
   SDUI.choose = function ({ title, message, actions = [], checkbox = null, tone = "default" } = {}) {
     return new Promise((resolve) => {
       const dialog = document.createElement("dialog");
-      dialog.className = `modal__dialog sd-modal sd-modal--sm sd-choice sd-choice--${tone}`;
+      dialog.className = `modal__dialog sd-modal sd-modal--sm sd-modal--confirm sd-choice sd-choice--${tone}`;
+      dialog.dataset.size = "sm";
+      dialog.dataset.variant = "confirm";
+      dialog.dataset.dismiss = "backdrop";
       const uid = `sd-choice-${Math.random().toString(36).slice(2, 8)}`;
       dialog.setAttribute("aria-labelledby", `${uid}-title`);
       dialog.setAttribute("aria-describedby", `${uid}-desc`);
@@ -381,19 +436,196 @@
 
       dialog.append(header, body, footer);
       dialog.addEventListener("close", finish); // Escape / backdrop / external close
-      // Click on the backdrop = cancel
-      dialog.addEventListener("click", (e) => {
-        if (e.target === dialog) {
-          dialog.close();
-          finish();
-        }
-      });
+      applyDismissPolicy(dialog); // backdrop click = cancel
       document.body.append(dialog);
       dialog.showModal();
       (primary || footer.querySelector("button") || h).focus({ preventScroll: true });
     });
   };
 
+  // Styled replacements for window.alert / window.confirm.
+  SDUI.alert = function (message, { title = "", okLabel = "باشه", tone = "default" } = {}) {
+    return SDUI.choose({
+      title: title || "StuDash",
+      message,
+      tone,
+      actions: [{ label: okLabel, value: true, variant: "primary" }],
+    }).then(() => undefined);
+  };
+
+  SDUI.confirm = function (message, { title = "", okLabel = "تأیید", cancelLabel = "انصراف", danger = false } = {}) {
+    return SDUI.choose({
+      title: title || (danger ? "مطمئنی؟" : "تأیید"),
+      message,
+      tone: danger ? "danger" : "default",
+      actions: [
+        { label: cancelLabel, value: false, variant: "secondary" },
+        { label: okLabel, value: true, variant: danger ? "danger" : "primary" },
+      ],
+    }).then((r) => r.value === true);
+  };
+
+  // ---------------------------------------------------------------
+  // Popovers: one open at a time, outside click + Escape close, focus returns.
+  //   SDUI.popover(trigger, panel, { onOpen, onClose }) → { open, close, toggle, isOpen }
+  // ---------------------------------------------------------------
+  const openPopovers = new Set();
+  SDUI.closePopovers = function (except = null) {
+    for (const p of [...openPopovers]) if (p !== except) p.close({ restoreFocus: false });
+  };
+
+  SDUI.popover = function (trigger, panel, { onOpen, onClose } = {}) {
+    if (!trigger || !panel) return null;
+    panel.classList.add("sd-popover-panel");
+    trigger.setAttribute("aria-haspopup", trigger.getAttribute("aria-haspopup") || "true");
+    trigger.setAttribute("aria-expanded", "false");
+    if (panel.id) trigger.setAttribute("aria-controls", panel.id);
+
+    const api = {
+      isOpen: () => !panel.hidden,
+      open() {
+        if (!panel.hidden) return;
+        SDUI.closePopovers(api);
+        panel.hidden = false;
+        trigger.setAttribute("aria-expanded", "true");
+        openPopovers.add(api);
+        document.addEventListener("pointerdown", onOutside, true);
+        document.addEventListener("keydown", onKey, true);
+        if (onOpen) onOpen();
+      },
+      close({ restoreFocus = true } = {}) {
+        if (panel.hidden) return;
+        panel.hidden = true;
+        trigger.setAttribute("aria-expanded", "false");
+        openPopovers.delete(api);
+        document.removeEventListener("pointerdown", onOutside, true);
+        document.removeEventListener("keydown", onKey, true);
+        if (restoreFocus && panel.contains(document.activeElement)) trigger.focus({ preventScroll: true });
+        if (onClose) onClose();
+      },
+      toggle() { panel.hidden ? api.open() : api.close(); },
+    };
+    function onOutside(e) {
+      const path = e.composedPath ? e.composedPath() : [];
+      if (path.includes(panel) || path.includes(trigger)) return;
+      api.close({ restoreFocus: false });
+    }
+    function onKey(e) {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        api.close();
+      }
+    }
+    trigger.addEventListener("click", (e) => {
+      e.stopPropagation();
+      api.toggle();
+    });
+    return api;
+  };
+
+
+  // ---------------------------------------------------------------
+  // Emoji: one Apple-style look on every OS
+  // emoji-map.js (built by scripts/build-emoji.mjs) maps each emoji StuDash
+  // uses to a 64px PNG in icons/emoji/. Apple devices already render Apple
+  // Color Emoji, so nothing is swapped there. Elsewhere each emoji is wrapped
+  // in <span class="sd-emoji"> that keeps the character (textContent, copy and
+  // screen readers are unchanged) and paints the image behind it.
+  // ---------------------------------------------------------------
+  const EMOJI_BASE = (() => {
+    try { return new URL("icons/emoji/", document.currentScript && document.currentScript.src).href; }
+    catch (e) { return "icons/emoji/"; }
+  })();
+  const isApplePlatform = () => {
+    const p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+    return /mac|iphone|ipad|ipod/i.test(p);
+  };
+  // React-owned trees (HeroUI Select/DatePicker islands and their popovers) are never touched.
+  const EMOJI_SKIP = "script, style, textarea, input, select, option, code, pre, svg, [contenteditable], .sd-emoji, .sd-no-emoji, [data-sd-island], .sd-overlay-root, [role=listbox], [data-react-aria-top-layer]";
+  let emojiRe = null;
+  function emojiPattern() {
+    const map = global.StudashEmojiMap;
+    if (!map) return null;
+    if (!emojiRe) {
+      const keys = Object.keys(map).sort((a, b) => b.length - a.length)
+        .map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+      // Optional U+FE0F after keys stored without it.
+      emojiRe = keys.length ? new RegExp(`(?:${keys.join("|")})\\uFE0F?`, "gu") : null;
+    }
+    return emojiRe;
+  }
+  const lookupEmoji = (text) => {
+    const map = global.StudashEmojiMap || {};
+    return map[text] || map[text.replace(/️/g, "")] || map[`${text}️`] || null;
+  };
+
+  SDUI.emoji = function (char) {
+    const span = document.createElement("span");
+    span.className = "sd-emoji";
+    span.textContent = char;
+    const file = SDUI.emojiEnabled ? lookupEmoji(char) : null;
+    if (file) span.style.setProperty("--sd-emoji-src", `url("${EMOJI_BASE}${file}")`);
+    else span.classList.add("sd-emoji--native");
+    return span;
+  };
+
+  function emojifyTextNode(node) {
+    const re = emojiPattern();
+    const text = node.nodeValue;
+    if (!re || !text || text.length > 5000) return;
+    re.lastIndex = 0;
+    if (!re.test(text)) return;
+    re.lastIndex = 0;
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    for (const m of text.matchAll(re)) {
+      if (!lookupEmoji(m[0])) continue;
+      if (m.index > last) frag.append(text.slice(last, m.index));
+      frag.append(SDUI.emoji(m[0]));
+      last = m.index + m[0].length;
+    }
+    if (!last) return;
+    if (last < text.length) frag.append(text.slice(last));
+    node.replaceWith(frag);
+  }
+
+  SDUI.emojify = function (root) {
+    if (!SDUI.emojiEnabled || !root) return;
+    if (root.nodeType === 3) {
+      if (!root.parentElement || !root.parentElement.closest(EMOJI_SKIP)) emojifyTextNode(root);
+      return;
+    }
+    if (root.nodeType !== 1 || root.closest(EMOJI_SKIP)) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => (n.parentElement && n.parentElement.closest(EMOJI_SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(emojifyTextNode);
+  };
+
+  SDUI.emojiEnabled = false;
+  SDUI.startEmoji = function ({ force = false } = {}) {
+    if (!global.StudashEmojiMap || (!force && isApplePlatform())) return false;
+    SDUI.emojiEnabled = true;
+    document.documentElement.classList.add("sd-emoji-images");
+    SDUI.emojify(document.body);
+    const pending = new Set();
+    let scheduled = false;
+    const flush = () => {
+      scheduled = false;
+      for (const n of pending) if (n.isConnected) SDUI.emojify(n);
+      pending.clear();
+    };
+    new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.type === "characterData") pending.add(r.target);
+        else r.addedNodes.forEach((n) => pending.add(n));
+      }
+      if (!scheduled) { scheduled = true; queueMicrotask(flush); }
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    return true;
+  };
   // ---------------------------------------------------------------
   // Boot
   // ---------------------------------------------------------------
@@ -401,6 +633,7 @@
     SDUI.enhanceDialogs();
     SDUI.enhanceForms();
     SDUI.initRovingGroups();
+    SDUI.startEmoji();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

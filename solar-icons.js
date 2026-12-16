@@ -3,7 +3,8 @@
   const { icons, glyphs, roles } = root.StudashSolarData;
   const ns = "http://www.w3.org/2000/svg";
   const slots = "[data-solar], .sd-icon";
-  const excluded = "script, style, svg, textarea, input, option, select, [contenteditable], .note-card-title, .note-card-body, .idea-step-text, .task-text, .hub-task-title, .gcal-event-title, [data-user-text]";
+  // User-typed text keeps its real emoji (rendered by the Twemoji font); only UI chrome gets Solar glyphs.
+  const excluded = "script, style, svg, textarea, input, option, select, [contenteditable], [data-user-text], .note-card-title, .note-card-body, .idea-step-text, .task-text, .class-title, .personal-event-title, .hub-task-title, .hub-link-title, .hub-exam-title, .pin-title, .pin-preset__name, #hubCourseTitle, .vu-task-title, .idea-card-title, .idea-full-card h4, .sidebar-idea-card h4, .gcal-event-title";
   const escaped = Object.keys(glyphs)
     .sort((a, b) => b.length - a.length)
     .map(glyph => glyph.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
@@ -49,6 +50,9 @@
       const icon = makeIcon(glyphs[match[0].replaceAll("\uFE0F", "")]);
       if (!icon) continue;
       if (match.index < end) continue;
+      // Never split a composed emoji (👩🏽‍💻, ❤️‍🔥, 👍🏽): leave the whole sequence to Twemoji.
+      const before = node.data[match.index - 1], after = node.data.slice(match.index + match[0].length, match.index + match[0].length + 2);
+      if (before === "\u200D" || /^(\u200D|\uD83C[\uDFFB-\uDFFF])/.test(after)) continue;
       fragment.append(node.data.slice(end, match.index));
       end = match.index + match[0].length;
       const next = /^[ \t]+([^\s\p{Extended_Pictographic}]+)/u.exec(node.data.slice(end));
@@ -56,7 +60,7 @@
         const lead = document.createElement("span");
         lead.className = "solar-text-lead";
         lead.style.whiteSpace = "nowrap";
-        lead.append(icon, "\u00a0", next[1]);
+        lead.append(icon, next[1]);
         fragment.append(lead);
         end += next[0].length;
       } else {

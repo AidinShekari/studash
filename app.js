@@ -298,7 +298,7 @@ function renderPinned() {
     } else if (site.isResearchPackage || site.title === "Research Hub" || site.id === "def-research-hub") {
       a.classList.add("research-suite-tile");
       a.title = "پکیج مقالات و مراجع علمی (Research & Paper Hub)";
-      StudashSiteIcons.render(iconWrap, "https://scholar.google.com/", site.title);
+      StudashSiteIcons.renderBrand(iconWrap, "research") || StudashSiteIcons.render(iconWrap, "https://scholar.google.com/", site.title);
       a.addEventListener("click", (e) => {
         if (!isDraggingSite) {
           e.preventDefault();
@@ -309,7 +309,7 @@ function renderPinned() {
     } else if (site.isAiPackage || site.title === "AI Hub" || site.id === "def-ai-hub") {
       a.classList.add("ai-suite-tile");
       a.title = "پکیج ابزارهای هوش مصنوعی (AI Suite & Hub)";
-      StudashSiteIcons.render(iconWrap, "", site.title);
+      StudashSiteIcons.renderBrand(iconWrap, "ai") || StudashSiteIcons.render(iconWrap, "", site.title);
       a.addEventListener("click", (e) => {
         if (!isDraggingSite) {
           e.preventDefault();
@@ -352,19 +352,6 @@ const googleAppsCloseBtn = document.getElementById("googleAppsCloseBtn");
 if (googleAppsCloseBtn && googleAppsDialog) {
   googleAppsCloseBtn.addEventListener("click", () => googleAppsDialog.close());
 }
-if (googleAppsDialog) {
-  googleAppsDialog.addEventListener("click", (e) => {
-    const rect = googleAppsDialog.getBoundingClientRect();
-    if (
-      e.clientX < rect.left ||
-      e.clientX > rect.right ||
-      e.clientY < rect.top ||
-      e.clientY > rect.bottom
-    ) {
-      googleAppsDialog.close();
-    }
-  });
-}
 
 // Research & Paper Hub Dialog Event Listeners
 const researchHubDialog = document.getElementById("researchHubDialog");
@@ -372,38 +359,12 @@ const researchHubCloseBtn = document.getElementById("researchHubCloseBtn");
 if (researchHubCloseBtn && researchHubDialog) {
   researchHubCloseBtn.addEventListener("click", () => researchHubDialog.close());
 }
-if (researchHubDialog) {
-  researchHubDialog.addEventListener("click", (e) => {
-    const rect = researchHubDialog.getBoundingClientRect();
-    if (
-      e.clientX < rect.left ||
-      e.clientX > rect.right ||
-      e.clientY < rect.top ||
-      e.clientY > rect.bottom
-    ) {
-      researchHubDialog.close();
-    }
-  });
-}
 
 // AI Suite & Tools Hub Dialog Event Listeners
 const aiHubDialog = document.getElementById("aiHubDialog");
 const aiHubCloseBtn = document.getElementById("aiHubCloseBtn");
 if (aiHubCloseBtn && aiHubDialog) {
   aiHubCloseBtn.addEventListener("click", () => aiHubDialog.close());
-}
-if (aiHubDialog) {
-  aiHubDialog.addEventListener("click", (e) => {
-    const rect = aiHubDialog.getBoundingClientRect();
-    if (
-      e.clientX < rect.left ||
-      e.clientX > rect.right ||
-      e.clientY < rect.top ||
-      e.clientY > rect.bottom
-    ) {
-      aiHubDialog.close();
-    }
-  });
 }
 
 // Preset Chips Quick Click Handler
@@ -1524,11 +1485,36 @@ const classNameInput = document.getElementById("className");
 const classInstructorInput = document.getElementById("classInstructor");
 const classUnitsSelect = document.getElementById("classUnits");
 const classWeekTypeSelect = document.getElementById("classWeekType");
+const classOnlineUrlInput = document.getElementById("classOnlineUrl");
 const sessionsList = document.getElementById("sessionsList");
 const addSessionBtn = document.getElementById("addSessionBtn");
 const sessionsError = document.getElementById("sessionsError");
 
 let scheduleClasses = [];
+// Online-class settings (Settings → Notifications).
+let virtualDirectClickEnabled = true;
+let virtualClassNotifyEnabled = true;
+let classNotifyLeadMinutes = 5;
+let pooyaGradeNotifyEnabled = true;
+let foodReminderNotifyEnabled = true;
+let dismissedLiveSessionKey = null;
+
+// Only http(s) links are ever used as a class link or opened from a banner.
+function safeHttpUrl(raw) {
+  if (!raw || typeof raw !== "string") return "";
+  try {
+    const url = new URL(raw.trim());
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+let pooyaAbsenceReport = [];
+
+// Absence count from Pooya's report (null when Pooya has no row for this course).
+function importedAbsenceCount(course) {
+  return typeof Pooya === "undefined" ? null : Pooya.reportedAbsences(course, pooyaAbsenceReport);
+}
 
 function getCurrentIranianDayIndex() {
   // getDay(): 0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat
@@ -1543,6 +1529,9 @@ function normalizeCourse(course) {
   if (typeof course.notes !== "string") course.notes = "";
   if (!Array.isArray(course.links)) course.links = [];
   if (typeof course.absences !== "number") course.absences = 0;
+  course.onlineClassUrl = safeHttpUrl(course.onlineClassUrl);
+  if (typeof course.onlineClassService !== "string") course.onlineClassService = "";
+  course.notifyEnabled = course.notifyEnabled !== false;
   const u = Number(course.units);
   course.units = (u === 1 || u === 2 || u === 3) ? u : 3;
   return course;
@@ -1706,32 +1695,129 @@ function updateNowMarker() {
   let marker = row.querySelector(".now-marker");
   if (state.nowFrac < 8 || state.nowFrac >= 20) {
     if (marker) marker.remove();
-    return;
+  } else {
+    if (!marker) {
+      marker = document.createElement("div");
+      marker.className = "now-marker";
+      marker.innerHTML = '<span class="now-marker-dot"></span><span class="now-marker-label"></span>';
+      row.appendChild(marker);
+    }
+    const frac = (state.nowFrac - 8) / 12;
+    marker.style.insetInlineStart = `calc(6px + (100% - 12px) * ${frac.toFixed(4)})`;
+    marker.classList.toggle("in-class", Boolean(state.current));
+    marker.classList.toggle("label-flip", frac > 0.8); // keep the label inside the grid near 20:00
+    marker.querySelector(".now-marker-label").textContent = state.current
+      ? `شما اینجا هستید · ${formatHourFraction(state.nowFrac)} · سر کلاس`
+      : `شما اینجا هستید · ${formatHourFraction(state.nowFrac)} · کلاس ندارید`;
   }
-  if (!marker) {
-    marker = document.createElement("div");
-    marker.className = "now-marker";
-    marker.innerHTML = '<span class="now-marker-dot"></span><span class="now-marker-label"></span>';
-    row.appendChild(marker);
-  }
-  const frac = (state.nowFrac - 8) / 12;
-  marker.style.insetInlineStart = `calc(6px + (100% - 12px) * ${frac.toFixed(4)})`;
-  marker.classList.toggle("in-class", Boolean(state.current));
-  marker.classList.toggle("label-flip", frac > 0.8); // keep the label inside the grid near 20:00
-  marker.querySelector(".now-marker-label").textContent = state.current
-    ? `شما اینجا هستید · ${formatHourFraction(state.nowFrac)} · سر کلاس`
-    : `شما اینجا هستید · ${formatHourFraction(state.nowFrac)} · کلاس ندارید`;
 
   row.querySelectorAll(".class-card").forEach((card) => {
-    card.classList.toggle("is-now", Boolean(state.current) && card.dataset.sessionKey === state.current.key);
+    const isNow = Boolean(state.current) && card.dataset.sessionKey === state.current.key;
+    const isSoon = !isNow && Boolean(state.next)
+      && (state.next.start - state.nowFrac) * 60 <= 10
+      && card.dataset.sessionKey === state.next.key;
+    card.classList.toggle("is-now", isNow);
+    card.classList.toggle("is-starting-soon", isSoon);
+    const joinBtn = card.querySelector(".class-online-join-btn");
+    if (joinBtn) {
+      joinBtn.classList.toggle("is-live-join", isNow || isSoon);
+      joinBtn.textContent = isNow || isSoon ? "🔴 ورود به کلاس" : `🎥 ${joinBtn.dataset.serviceLabel || "کلاس آنلاین"}`;
+    }
   });
+}
+
+// The class that is live now, or starts within the lead window (only courses with alerts on).
+function getLiveClassAlertState(now = new Date()) {
+  const state = getTodayClassState(now);
+  const leadWindow = Math.max(5, Number(classNotifyLeadMinutes) || 5);
+  const enabled = state.sessions.filter((x) => x.course && x.course.notifyEnabled !== false);
+  const current = enabled.find((x) => x.start <= state.nowFrac && state.nowFrac < x.end);
+  if (current) {
+    return { entry: current, isLive: true, minsDiff: Math.max(1, Math.round((current.end - state.nowFrac) * 60)) };
+  }
+  const next = enabled.find((x) => x.start > state.nowFrac);
+  if (next) {
+    const minsToStart = Math.max(1, Math.round((next.start - state.nowFrac) * 60));
+    if (minsToStart <= leadWindow) return { entry: next, isLive: false, minsDiff: minsToStart };
+  }
+  return null;
+}
+
+const POOYA_ISSUE_ACK_URL = "https://pooya.um.ac.ir/educ/educfac/IssueAck.php";
+
+function buildLiveClassBanner(live, { dismissible }) {
+  const { entry, isLive, minsDiff } = live;
+  const { course } = entry;
+  const joinUrl = safeHttpUrl(course.onlineClassUrl);
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  };
+
+  const inner = el("div", `sd-banner sd-banner--${isLive ? "live" : "soon"} live-class-module-inner`);
+  if (course.color) inner.style.setProperty("--sd-banner-accent", course.color);
+
+  const pulse = el("span", "sd-banner__pulse");
+  pulse.setAttribute("aria-hidden", "true");
+  const body = el("div", "sd-banner__body");
+  const heading = el("div", "sd-banner__title");
+  heading.append(
+    SDUI.chip(isLive ? "🔴 زنده" : "🟡 به‌زودی", { color: isLive ? "danger" : "warning", variant: "soft" }),
+    el("strong", "", `کلاس آنلاین «${course.title}»`),
+  );
+  if (joinUrl && course.onlineClassService) heading.append(SDUI.chip(course.onlineClassService, { color: "default", variant: "soft" }));
+  const status = isLive
+    ? `در حال برگزاری · تا ${formatHourFraction(entry.end)} (${formatMinutesSpan(minsDiff)} مانده)`
+    : `${formatMinutesSpan(minsDiff)} دیگر شروع می‌شود · ساعت ${formatHourFraction(entry.start)}`;
+  const meta = el("p", "sd-banner__meta", [course.instructor ? `👨‍🏫 ${course.instructor}` : "", status].filter(Boolean).join(" · "));
+  body.append(heading, meta);
+
+  const actions = el("div", "sd-banner__actions");
+  const join = el("a", "primary-btn sd-banner__cta", joinUrl ? "🎥 ورود به کلاس" : "🌐 لینک کلاس در پویا");
+  join.href = joinUrl || POOYA_ISSUE_ACK_URL;
+  join.target = "_blank";
+  join.rel = "noopener noreferrer";
+  const hub = el("button", "ghost-btn-sm", "📖 دفترچه");
+  hub.type = "button";
+  hub.addEventListener("click", () => openCourseHub(course.id));
+  actions.append(join, hub);
+  if (dismissible) {
+    const close = el("button", "dialog-close-btn sd-banner__close", "×");
+    close.type = "button";
+    close.title = "مخفی کردن برای این جلسه";
+    close.setAttribute("aria-label", "بستن");
+    close.addEventListener("click", () => {
+      dismissedLiveSessionKey = entry.key;
+      renderLiveClassModules();
+    });
+    actions.append(close);
+  }
+  inner.append(pulse, body, actions);
+  return inner;
+}
+
+function renderLiveClassModules() {
+  const banners = [
+    [document.getElementById("liveClassBanner"), true],
+    [document.getElementById("scheduleLiveClassBanner"), false],
+  ];
+  const live = getLiveClassAlertState();
+  const show = live && dismissedLiveSessionKey !== live.entry.key;
+  for (const [host, dismissible] of banners) {
+    if (!host) continue;
+    host.replaceChildren(...(show ? [buildLiveClassBanner(live, { dismissible })] : []));
+    host.hidden = !show;
+  }
 }
 
 let lastNowStateKey = "";
 function tickScheduleNow() {
   if (scheduleViewMode !== "university") return;
   const state = getTodayClassState();
-  const key = `${state.todayIdx}|${state.current ? state.current.start : "-"}|${state.next ? state.next.start : "-"}`;
+  const soonKey = state.next && (state.next.start - state.nowFrac) * 60 <= 10 ? `soon:${state.next.start}` : "-";
+  const key = `${state.todayIdx}|${state.current ? state.current.start : "-"}|${state.next ? state.next.start : "-"}|${soonKey}`;
   if (key !== lastNowStateKey && lastNowStateKey) {
     lastNowStateKey = key;
     renderScheduleTable(); // day changed or a class started/ended
@@ -1740,6 +1826,7 @@ function tickScheduleNow() {
   lastNowStateKey = key;
   updateTodayClassesSummary();
   updateNowMarker();
+  renderLiveClassModules();
 }
 setInterval(tickScheduleNow, 30 * 1000);
 
@@ -1910,8 +1997,13 @@ function renderUniversityScheduleTable() {
       titleBtn.type = "button";
       titleBtn.className = "sd-card__link";
       titleBtn.textContent = course.title;
-      titleBtn.setAttribute("aria-label", `باز کردن دفترچه درس ${course.title}`);
-      titleBtn.addEventListener("click", () => openCourseHub(course.id));
+      const canDirectJoin = Boolean(course.onlineClassUrl && virtualDirectClickEnabled);
+      titleBtn.setAttribute("aria-label", canDirectJoin ? `ورود مستقیم به کلاس آنلاین ${course.title}` : `باز کردن دفترچه درس ${course.title}`);
+      if (canDirectJoin) titleBtn.title = `ورود مستقیم به ${course.onlineClassService || "کلاس آنلاین"} (دفترچه درس: دکمه 📖 روی کارت)`;
+      titleBtn.addEventListener("click", () => {
+        if (course.onlineClassUrl && virtualDirectClickEnabled) window.open(course.onlineClassUrl, "_blank", "noopener,noreferrer");
+        else openCourseHub(course.id);
+      });
       titleEl.appendChild(titleBtn);
       topRow.appendChild(titleEl);
 
@@ -2002,9 +2094,23 @@ function renderUniversityScheduleTable() {
       const unitsTag = SDUI.chip(`${faDigits(course.units || 3)} واحد`, { color: "default", variant: "", className: "class-units-tag" });
       bottomRow.appendChild(unitsTag);
 
+      if (course.onlineClassUrl) {
+        const service = course.onlineClassService || "کلاس آنلاین";
+        const joinBtn = document.createElement("a");
+        joinBtn.href = course.onlineClassUrl;
+        joinBtn.target = "_blank";
+        joinBtn.rel = "noopener noreferrer";
+        joinBtn.className = "class-online-join-btn";
+        joinBtn.dataset.serviceLabel = service;
+        joinBtn.textContent = `🎥 ${service}`;
+        joinBtn.title = `ورود مستقیم به ${service}`;
+        joinBtn.addEventListener("click", (e) => e.stopPropagation());
+        bottomRow.appendChild(joinBtn);
+      }
+
       // Course Badges (Active Tasks & Absences)
       const activeTasks = (course.tasks || []).filter((t) => !t.done).length;
-      const absences = course.absences || 0;
+      const absences = importedAbsenceCount(course) ?? (course.absences || 0);
 
       if (activeTasks > 0 || absences > 0) {
         const badgesContainer = document.createElement("div");
@@ -2036,6 +2142,7 @@ function renderUniversityScheduleTable() {
 
   scheduleGrid.appendChild(container);
   updateNowMarker();
+  renderLiveClassModules();
 
   // Calculate total units & course count for the footer summary bar
   let totalUnits = 0;
@@ -2053,6 +2160,7 @@ function renderUniversityScheduleTable() {
   }
 
   renderSidebarCourseTasks();
+  renderCourseNotificationSettings();
 }
 
 function getCurrentWeekDays(baseDate = new Date()) {
@@ -2463,6 +2571,7 @@ function openClassDialog(classToEdit = null) {
     classInstructorInput.value = classToEdit.instructor || "";
     if (classUnitsSelect) classUnitsSelect.value = String(classToEdit.units || 3);
     classWeekTypeSelect.value = classToEdit.weekType || "all";
+    if (classOnlineUrlInput) classOnlineUrlInput.value = classToEdit.onlineClassUrl || "";
 
     const colorRadios = document.querySelectorAll('input[name="classColor"]');
     colorRadios.forEach((r) => {
@@ -2481,6 +2590,7 @@ function openClassDialog(classToEdit = null) {
     classForm.reset();
     if (classUnitsSelect) classUnitsSelect.value = "3";
     classWeekTypeSelect.value = "all";
+    if (classOnlineUrlInput) classOnlineUrlInput.value = "";
 
     const firstColor = document.querySelector('input[name="classColor"][value="#f2a65a"]');
     if (firstColor) firstColor.checked = true;
@@ -2494,7 +2604,7 @@ function openClassDialog(classToEdit = null) {
 
 async function deleteClass(id, title = "") {
   const confirmMsg = title ? `آیا از حذف درس «${title}» مطمئن هستید؟` : "آیا از حذف این درس مطمئن هستید؟";
-  if (!confirm(confirmMsg)) return;
+  if (!(await SDUI.confirm(confirmMsg, { danger: true, okLabel: "حذف درس" }))) return;
 
   scheduleClasses = scheduleClasses.filter((c) => c.id !== id);
   await storageSet({ scheduleClasses });
@@ -2511,6 +2621,8 @@ classForm.addEventListener("submit", async (e) => {
   const instructor = classInstructorInput.value.trim();
   const units = parseInt(classUnitsSelect ? classUnitsSelect.value : "3", 10) || 3;
   const weekType = classWeekTypeSelect.value;
+  const rawOnlineUrl = classOnlineUrlInput ? classOnlineUrlInput.value.trim() : "";
+  const onlineClassUrl = rawOnlineUrl ? safeHttpUrl(normalizeUrl(rawOnlineUrl) || "") : "";
   const selectedColorEl = document.querySelector('input[name="classColor"]:checked');
   const color = selectedColorEl ? selectedColorEl.value : "#f2a65a";
 
@@ -2555,6 +2667,10 @@ classForm.addEventListener("submit", async (e) => {
         instructor,
         units,
         weekType,
+        onlineClassUrl,
+        // An unchanged synced link stays "pooya" so the next sync may refresh it.
+        onlineClassUrlSource: !onlineClassUrl ? ""
+          : onlineClassUrl === scheduleClasses[idx].onlineClassUrl ? (scheduleClasses[idx].onlineClassUrlSource || "manual") : "manual",
         color,
         sessions,
       };
@@ -2566,6 +2682,8 @@ classForm.addEventListener("submit", async (e) => {
       instructor,
       units,
       weekType,
+      onlineClassUrl,
+      onlineClassUrlSource: onlineClassUrl ? "manual" : "",
       color,
       sessions,
     });
@@ -2911,7 +3029,20 @@ function renderHubAbsences() {
   if (!course) return;
 
   const maxAbsences = getMaxAbsences(course.units);
-  const absences = course.absences || 0;
+  const synced = importedAbsenceCount(course);
+  const fromPooya = course.importedFrom === "pooya";
+  const absences = synced ?? (course.absences || 0);
+  const source = document.getElementById("absenceSource");
+  if (source) {
+    source.textContent = synced !== null
+      ? "همگام با گزارش غیبت پویا"
+      : (fromPooya ? "هنوز گزارشی برای این درس از پویا دریافت نشده. تا آن موقع می‌توانی دستی ثبت کنی." : "");
+  }
+  // A Pooya report is authoritative; manual +/- only when there is none.
+  if (absencePlusBtn) absencePlusBtn.hidden = synced !== null;
+  if (absenceMinusBtn) absenceMinusBtn.hidden = synced !== null;
+  const syncBtn = document.getElementById("absenceSyncBtn");
+  if (syncBtn) syncBtn.hidden = !(fromPooya || synced !== null);
 
   if (hubAbsenceCount) {
     hubAbsenceCount.textContent = `${faDigits(absences)}/${faDigits(maxAbsences)}`;
@@ -2945,7 +3076,7 @@ function renderHubAbsences() {
 if (absencePlusBtn) {
   absencePlusBtn.addEventListener("click", async () => {
     const course = getActiveHubCourse();
-    if (!course) return;
+    if (!course || importedAbsenceCount(course) !== null) return;
     course.absences = Math.min(16, (course.absences || 0) + 1);
     await storageSet({ scheduleClasses });
     renderHubAbsences();
@@ -2956,13 +3087,28 @@ if (absencePlusBtn) {
 if (absenceMinusBtn) {
   absenceMinusBtn.addEventListener("click", async () => {
     const course = getActiveHubCourse();
-    if (!course) return;
+    if (!course || importedAbsenceCount(course) !== null) return;
     course.absences = Math.max(0, (course.absences || 0) - 1);
     await storageSet({ scheduleClasses });
     renderHubAbsences();
     renderScheduleTable();
   });
 }
+
+document.getElementById("absenceSyncBtn")?.addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  const source = document.getElementById("absenceSource");
+  button.disabled = true;
+  try {
+    const result = await chrome.runtime.sendMessage({ action: "POOYA_SYNC_ABSENCES" });
+    renderHubAbsences();
+    if (!result?.ok && source) source.textContent = "گزارش غیبت دریافت نشد. اتصال حساب پویا را بررسی کن.";
+  } catch {
+    if (source) source.textContent = "دریافت گزارش غیبت انجام نشد.";
+  } finally {
+    button.disabled = false;
+  }
+});
 
 // ---------------------------------------------------------------
 // Hub Exams & Quizzes Management
@@ -3294,6 +3440,13 @@ function openCourseHub(courseId) {
     hubStudyTimeBadge.textContent = `⏱️ ${formatMinutesToHours(studyMins)} مطالعه ثبت‌شده`;
   }
 
+  const hubJoinOnlineBtn = document.getElementById("hubJoinOnlineBtn");
+  if (hubJoinOnlineBtn) {
+    hubJoinOnlineBtn.hidden = !course.onlineClassUrl;
+    hubJoinOnlineBtn.href = course.onlineClassUrl || "#";
+    hubJoinOnlineBtn.textContent = course.onlineClassUrl ? `🎥 ورود به ${course.onlineClassService || "کلاس آنلاین"}` : "";
+  }
+
   switchHubTab("tasks");
   renderHubTasks();
 
@@ -3336,6 +3489,9 @@ function openFeatureTourDialog() {
   }
   featureTourDialog.showModal();
 }
+
+// Closing the tour any way (Escape included) counts as seen, so it doesn't come back.
+featureTourDialog?.addEventListener("close", () => { storageSet({ onboardingDone: true }); });
 
 if (tourStartBtn) {
   tourStartBtn.addEventListener("click", async () => {
@@ -3400,6 +3556,7 @@ function updateSettingsProfileInfo() {
 if (settingsLaunchBtn) {
   settingsLaunchBtn.addEventListener("click", () => {
     updateSettingsProfileInfo();
+    renderCourseNotificationSettings();
     if (settingsDialog) settingsDialog.showModal();
   });
 }
@@ -3729,20 +3886,6 @@ async function initFocusTimer() {
     });
   }
 
-  // Close on backdrop click
-  if (focusModal) {
-    focusModal.addEventListener("click", (e) => {
-      const rect = focusModal.getBoundingClientRect();
-      if (
-        e.clientX < rect.left ||
-        e.clientX > rect.right ||
-        e.clientY < rect.top ||
-        e.clientY > rect.bottom
-      ) {
-        focusModal.close();
-      }
-    });
-  }
 
   // Preset Buttons Click Handler
   if (focusPresetsBar) {
@@ -4031,20 +4174,6 @@ async function initStudyReport() {
     });
   }
 
-  // Close on backdrop click
-  if (studyReportModal) {
-    studyReportModal.addEventListener("click", (e) => {
-      const rect = studyReportModal.getBoundingClientRect();
-      if (
-        e.clientX < rect.left ||
-        e.clientX > rect.right ||
-        e.clientY < rect.top ||
-        e.clientY > rect.bottom
-      ) {
-        studyReportModal.close();
-      }
-    });
-  }
 }
 
 // ---------------------------------------------------------------
@@ -4171,7 +4300,7 @@ function renderIdeaLabModal() {
       deleteBtn.innerHTML = `<span>🗑️</span>`;
       deleteBtn.title = "حذف پروژه";
       deleteBtn.addEventListener("click", async () => {
-        if (confirm(`آیا از حذف ایده «${idea.title}» مطمئن هستید؟`)) {
+        if (await SDUI.confirm(`آیا از حذف ایده «${idea.title}» مطمئن هستید؟`, { danger: true, okLabel: "حذف" })) {
           ideaProjects = ideaProjects.filter((p) => p.id !== idea.id);
           await storageSet({ ideaProjects });
           renderIdeaLabModal();
@@ -4316,7 +4445,7 @@ function renderIdeaLabModal() {
         if (!raw) return;
         const newSteps = parseBulkStepsText(raw);
         if (newSteps.length === 0) {
-          alert("متن قابل تفکیکی یافت نشد. لطفاً مراحل را خط به خط وارد کنید.");
+          SDUI.alert("متن قابل تفکیکی یافت نشد. لطفاً مراحل را خط به خط وارد کنید.");
           return;
         }
         if (!idea.steps) idea.steps = [];
@@ -4385,7 +4514,7 @@ function renderIdeaLabModal() {
       activateBtn.addEventListener("click", async () => {
         const currentActive = ideaProjects.filter((p) => p.status === "active");
         if (currentActive.length >= 3) {
-          alert("سقف ۳ پروژه فعال در کانون تمرکز پر است! ابتدا یکی از ۳ پروژه فعال را به اتمام برسانید یا به آرشیو منتقل کنید.");
+          SDUI.alert("سقف ۳ پروژه فعال در کانون تمرکز پر است! ابتدا یکی از ۳ پروژه فعال را به اتمام برسانید یا به آرشیو منتقل کنید.");
           return;
         }
         idea.status = "active";
@@ -4401,7 +4530,7 @@ function renderIdeaLabModal() {
       deleteBtn.innerHTML = `<span>🗑️</span>`;
       deleteBtn.title = "حذف دائم ایده";
       deleteBtn.addEventListener("click", async () => {
-        if (confirm(`آیا از حذف ایده «${idea.title}» مطمئن هستید؟`)) {
+        if (await SDUI.confirm(`آیا از حذف ایده «${idea.title}» مطمئن هستید؟`, { danger: true, okLabel: "حذف" })) {
           ideaProjects = ideaProjects.filter((p) => p.id !== idea.id);
           await storageSet({ ideaProjects });
           renderIdeaLabModal();
@@ -4488,12 +4617,6 @@ function initIdeaLab() {
     closeBtn.addEventListener("click", () => dlg.close());
   }
 
-  // Click on backdrop (native dialog backdrop area) closes dialog
-  if (dlg) {
-    dlg.addEventListener("click", (e) => {
-      if (e.target === dlg) dlg.close();
-    });
-  }
 
   // Create Form submission
   const ideaCreateForm = document.getElementById("ideaCreateForm");
@@ -4510,7 +4633,7 @@ function initIdeaLab() {
       let status = "active";
       if (activeCount >= 3) {
         status = "archived";
-        alert("سقف ۳ پروژه فعال پر است. این ایده در بانک آرشیو ذخیره شد تا پس از اتمام پروژه‌های جاری آن را فعال کنید.");
+        SDUI.alert("سقف ۳ پروژه فعال پر است. این ایده در بانک آرشیو ذخیره شد تا پس از اتمام پروژه‌های جاری آن را فعال کنید.");
       }
 
       const newProj = {
@@ -4629,29 +4752,7 @@ async function initNotes() {
   fullBody?.addEventListener("input", updateWordCount);
 
   // Safe backdrop click handlers (only closes when clicking OUTSIDE the dialog boundary)
-  dialog.addEventListener("click", (e) => {
-    const rect = dialog.getBoundingClientRect();
-    if (
-      e.clientX < rect.left ||
-      e.clientX > rect.right ||
-      e.clientY < rect.top ||
-      e.clientY > rect.bottom
-    ) {
-      dialog.close();
-    }
-  });
-
-  fullDialog?.addEventListener("click", (e) => {
-    const rect = fullDialog.getBoundingClientRect();
-    if (
-      e.clientX < rect.left ||
-      e.clientX > rect.right ||
-      e.clientY < rect.top ||
-      e.clientY > rect.bottom
-    ) {
-      closeFullModal();
-    }
-  });
+  // Backdrop close: data-dismiss policy in ui-kit.js (SDUI)
 
   fullCopyBtn?.addEventListener("click", async (e) => {
     e.preventDefault();
@@ -4666,7 +4767,7 @@ async function initNotes() {
       fullCopyBtn.textContent = "کپی شد ✓";
       setTimeout(() => { fullCopyBtn.textContent = prev; }, 1600);
     } catch {
-      alert("کپی متن یادداشت انجام نشد.");
+      SDUI.alert("کپی متن یادداشت انجام نشد.");
     }
   });
 
@@ -4674,7 +4775,7 @@ async function initNotes() {
     if (!activeFullNote) return;
     const body = (fullBody?.value || "").trim();
     if (!body) {
-      alert("متن یادداشت نمی‌تواند خالی باشد.");
+      SDUI.alert("متن یادداشت نمی‌تواند خالی باشد.");
       return;
     }
     activeFullNote.title = (fullTitle?.value || "").trim();
@@ -4863,7 +4964,7 @@ async function initNotes() {
             btn.style.color = "";
           }, 1500);
         } catch {
-          alert("کپی متن یادداشت انجام نشد.");
+          SDUI.alert("کپی متن یادداشت انجام نشد.");
         }
       });
 
@@ -5085,37 +5186,9 @@ async function initToolsMenuAndPinning() {
   const quickToolsTriggerBtn = document.getElementById("quickToolsTriggerBtn");
   const quickToolsMenu = document.getElementById("quickToolsMenu");
 
-  const closeQuickToolsMenu = () => {
-    if (!quickToolsMenu || quickToolsMenu.hidden) return;
-    quickToolsMenu.hidden = true;
-    quickToolsTriggerBtn?.setAttribute("aria-expanded", "false");
-  };
-
-  if (quickToolsTriggerBtn && quickToolsMenu) {
-    quickToolsTriggerBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const willOpen = quickToolsMenu.hidden;
-      if (willOpen) {
-        const weatherPopover = document.getElementById("weatherPopover");
-        if (weatherPopover) weatherPopover.hidden = true;
-        const notifDropdownMenu = document.getElementById("notifDropdownMenu");
-        if (notifDropdownMenu) {
-          notifDropdownMenu.hidden = true;
-          document.getElementById("notifTriggerBtn")?.setAttribute("aria-expanded", "false");
-        }
-      }
-      quickToolsMenu.hidden = !willOpen;
-      quickToolsTriggerBtn.setAttribute("aria-expanded", String(willOpen));
-    });
-
-    document.addEventListener("click", (e) => {
-      if (!quickToolsWrap?.contains(e.target)) closeQuickToolsMenu();
-    });
-
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeQuickToolsMenu();
-    });
-  }
+  // One-open-at-a-time, outside click and Escape: SDUI.popover (ui-kit.js).
+  const quickToolsPopover = SDUI.popover(quickToolsTriggerBtn, quickToolsMenu);
+  const closeQuickToolsMenu = () => quickToolsPopover?.close({ restoreFocus: false });
 
   // Pin/unpin buttons inside the quick-tools dropdown (adds/removes the
   // button near the clock without needing to open Settings, and without
@@ -5202,11 +5275,10 @@ async function initNotificationsCenter() {
     }
   }
 
-  const closeNotifMenu = () => {
-    if (!notifDropdownMenu || notifDropdownMenu.hidden) return;
-    notifDropdownMenu.hidden = true;
-    notifTriggerBtn.setAttribute("aria-expanded", "false");
-  };
+  const notifPopover = SDUI.popover(notifTriggerBtn, notifDropdownMenu, {
+    onOpen: () => { renderNotifications(); },
+  });
+  const closeNotifMenu = () => notifPopover?.close({ restoreFocus: false });
 
   async function renderNotifications() {
     if (!window.StudashNotifications) return;
@@ -5240,7 +5312,9 @@ async function initNotificationsCenter() {
       .map((item) => {
         const badgeHtml = item.meta && item.meta.grade
           ? `<span class="notif-item-badge">نمره: ${toFaNum(item.meta.grade)}${item.meta.maxGrade ? ` از ${toFaNum(item.meta.maxGrade)}` : ""}</span>`
-          : "";
+          : item.type === "class"
+            ? `<span class="notif-item-badge notif-item-join-badge">🎥 ورود به کلاس</span>`
+            : "";
         return `
           <div class="notif-item ${item.read ? "" : "is-unread"}" data-id="${item.id}" ${item.url ? `data-url="${safeHtml(item.url)}"` : ""}>
             <div class="notif-item-icon">${item.icon || "🔔"}</div>
@@ -5272,33 +5346,6 @@ async function initNotificationsCenter() {
       });
     });
   }
-
-  notifTriggerBtn.addEventListener("click", async (e) => {
-    e.stopPropagation();
-    const willOpen = notifDropdownMenu.hidden;
-    if (willOpen) {
-      const weatherPopover = document.getElementById("weatherPopover");
-      if (weatherPopover) weatherPopover.hidden = true;
-      const quickToolsMenu = document.getElementById("quickToolsMenu");
-      if (quickToolsMenu) {
-        quickToolsMenu.hidden = true;
-        document.getElementById("quickToolsTriggerBtn")?.setAttribute("aria-expanded", "false");
-      }
-    }
-    notifDropdownMenu.hidden = !willOpen;
-    notifTriggerBtn.setAttribute("aria-expanded", String(willOpen));
-    if (willOpen) {
-      await renderNotifications();
-    }
-  });
-
-  document.addEventListener("click", (e) => {
-    if (!notifWrap?.contains(e.target)) closeNotifMenu();
-  });
-
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeNotifMenu();
-  });
 
   notifMarkAllReadBtn?.addEventListener("click", async (e) => {
     e.stopPropagation();
@@ -5334,6 +5381,151 @@ async function initNotificationsCenter() {
   await renderNotifications();
 }
 
+
+// ---------------------------------------------------------------
+// Settings → Notifications: master switches and per-course class alerts
+// ---------------------------------------------------------------
+function renderCourseNotificationSettings() {
+  const listEl = document.getElementById("courseNotificationsList");
+  const emptyEl = document.getElementById("courseNotificationsEmpty");
+  const countEl = document.getElementById("courseNotifActiveCount");
+  if (!listEl) return;
+  const courses = Array.isArray(scheduleClasses) ? scheduleClasses : [];
+  listEl.replaceChildren();
+  if (emptyEl) emptyEl.hidden = courses.length > 0;
+  let activeCount = 0;
+
+  courses.forEach((rawCourse) => {
+    const course = normalizeCourse(rawCourse);
+    const isEnabled = course.notifyEnabled !== false;
+    if (isEnabled) activeCount++;
+    const timeSummary = normalizeCourseSessions(course)
+      .map((x) => `${SCHEDULE_DAYS[x.day]?.name || ""} ${faDigits(displayScheduleTime(x.startTime, "08:00"))}`.trim())
+      .join(" · ");
+
+    const item = document.createElement("label");
+    item.className = "sd-field sd-field--row course-notif-item" + (isEnabled ? "" : " is-muted");
+    const dot = document.createElement("span");
+    dot.className = "course-notif-dot";
+    dot.style.background = course.color || "var(--accent)";
+    const text = document.createElement("span");
+    text.className = "sd-field__text";
+    const title = document.createElement("span");
+    title.className = "sd-field__label";
+    title.textContent = course.title;
+    if (course.onlineClassUrl) {
+      title.append(" ", SDUI.chip(`🎥 ${course.onlineClassService || "لینک کلاس"}`, { color: "accent", variant: "soft" }));
+    }
+    const meta = document.createElement("span");
+    meta.className = "sd-field__hint";
+    meta.textContent = [course.instructor ? `استاد ${course.instructor}` : "", timeSummary].filter(Boolean).join(" · ") || "بدون زمان‌بندی";
+    text.append(title, meta);
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.className = "sd-switch";
+    checkbox.setAttribute("role", "switch");
+    checkbox.checked = isEnabled;
+    checkbox.addEventListener("change", async () => {
+      rawCourse.notifyEnabled = checkbox.checked;
+      await storageSet({ scheduleClasses });
+      renderCourseNotificationSettings();
+      renderLiveClassModules();
+    });
+    item.append(dot, text, checkbox);
+    listEl.appendChild(item);
+  });
+
+  if (countEl) {
+    countEl.textContent = courses.length ? `${faDigits(activeCount)} از ${faDigits(courses.length)} درس` : "۰ درس";
+    countEl.className = `chip chip--sm chip--soft ${activeCount > 0 ? "chip--success" : "chip--default"}`;
+  }
+  listEl.classList.toggle("is-master-off", !virtualClassNotifyEnabled);
+}
+
+function showNotifTestFeedback(tone, message, link) {
+  const section = document.getElementById("notificationsSettingsSection");
+  if (!section) return;
+  let box = document.getElementById("testNotifFeedback");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "testNotifFeedback";
+    box.setAttribute("role", "status");
+    section.querySelector(".settings-section-header")?.insertAdjacentElement("afterend", box);
+  }
+  box.className = `sd-banner sd-banner--${tone} sd-banner--compact`;
+  const text = document.createElement("span");
+  text.className = "sd-banner__meta";
+  text.textContent = message;
+  box.replaceChildren(text);
+  if (link) box.append(link);
+}
+
+function initNotificationSettingsUI() {
+  const bindSwitch = (id, get, set, after) => {
+    const input = document.getElementById(id);
+    if (!input) return;
+    input.checked = get();
+    input.addEventListener("change", async () => {
+      set(input.checked);
+      await storageSet({ [id.replace(/Toggle$/, "Enabled")]: input.checked });
+      after?.();
+    });
+  };
+  // Storage keys follow the ids: virtualClassNotifyToggle → virtualClassNotifyEnabled, …
+  bindSwitch("virtualClassNotifyToggle", () => virtualClassNotifyEnabled, (v) => { virtualClassNotifyEnabled = v; }, renderCourseNotificationSettings);
+  bindSwitch("virtualDirectClickToggle", () => virtualDirectClickEnabled, (v) => { virtualDirectClickEnabled = v; }, renderScheduleTable);
+  bindSwitch("pooyaGradeNotifyToggle", () => pooyaGradeNotifyEnabled, (v) => { pooyaGradeNotifyEnabled = v; });
+  bindSwitch("foodReminderNotifyToggle", () => foodReminderNotifyEnabled, (v) => { foodReminderNotifyEnabled = v; });
+  // weatherSevereNotifyToggle is owned by weather.js (StudashWeather settings.notifyOnSevere).
+
+  const leadSelect = document.getElementById("classNotifyLeadMinutes");
+  if (leadSelect) {
+    leadSelect.value = String(classNotifyLeadMinutes);
+    leadSelect.addEventListener("change", async () => {
+      classNotifyLeadMinutes = parseInt(leadSelect.value, 10) || 0;
+      await storageSet({ classNotifyLeadMinutes });
+      renderLiveClassModules();
+    });
+  }
+
+  const setAll = async (enabled) => {
+    scheduleClasses.forEach((c) => { c.notifyEnabled = enabled; });
+    await storageSet({ scheduleClasses });
+    renderCourseNotificationSettings();
+    renderLiveClassModules();
+  };
+  document.getElementById("courseNotifEnableAllBtn")?.addEventListener("click", () => setAll(true));
+  document.getElementById("courseNotifDisableAllBtn")?.addEventListener("click", () => setAll(false));
+
+  const testBtn = document.getElementById("testClassNotifBtn");
+  testBtn?.addEventListener("click", async () => {
+    testBtn.disabled = true;
+    try {
+      const res = await chrome.runtime.sendMessage({ action: "TRIGGER_CLASS_NOTIF_TEST" });
+      const url = safeHttpUrl(res?.url);
+      const link = url ? Object.assign(document.createElement("a"), {
+        href: url, target: "_blank", rel: "noopener noreferrer", className: "ghost-btn-sm", textContent: "🎥 باز کردن لینک",
+      }) : null;
+      if (!res) {
+        const reload = Object.assign(document.createElement("button"), { type: "button", className: "ghost-btn-sm", textContent: "🔄 بارگذاری دوباره افزونه" });
+        reload.addEventListener("click", () => chrome.runtime.reload());
+        showNotifTestFeedback("danger", "سرویس پس‌زمینه پاسخ نداد. افزونه را دوباره بارگذاری کن.", reload);
+      } else if (!res.ok || res.permissionLevel === "denied") {
+        showNotifTestFeedback("warning", `اعلان داخل زنگوله ثبت شد، اما اعلان‌های دسکتاپ در مرورگر یا سیستم‌عامل خاموش است (${res.permissionLevel || res.error || "مسدود"}).`, link);
+      } else {
+        showNotifTestFeedback("success", `✅ اعلان آزمایشی ارسال شد: ${res.title || ""}`, link);
+      }
+    } catch {
+      showNotifTestFeedback("danger", "ارسال اعلان آزمایشی انجام نشد.");
+    } finally {
+      setTimeout(() => { testBtn.disabled = false; }, 1500);
+    }
+  });
+
+  renderCourseNotificationSettings();
+}
+
 // ---------------------------------------------------------------
 // init
 // ---------------------------------------------------------------
@@ -5349,13 +5541,24 @@ async function init() {
     "pinnedSites",
     "pinnedSitesInitialized",
     "scheduleClasses",
+    "pooyaAbsenceReport",
     "calendarMode",
     "userProfile",
     "onboardingDone",
     "focusSectionVisible",
     "ideaProjects",
     "ideaProjectsInitialized",
+    "virtualDirectClickEnabled",
+    "virtualClassNotifyEnabled",
+    "classNotifyLeadMinutes",
+    "pooyaGradeNotifyEnabled",
+    "foodReminderNotifyEnabled",
   ]);
+  virtualDirectClickEnabled = data.virtualDirectClickEnabled !== false;
+  virtualClassNotifyEnabled = data.virtualClassNotifyEnabled !== false;
+  classNotifyLeadMinutes = data.classNotifyLeadMinutes !== undefined ? Number(data.classNotifyLeadMinutes) : 5;
+  pooyaGradeNotifyEnabled = data.pooyaGradeNotifyEnabled !== false;
+  foodReminderNotifyEnabled = data.foodReminderNotifyEnabled !== false;
 
 
   if (data.userProfile) {
@@ -5416,6 +5619,13 @@ async function init() {
   }
 
   scheduleClasses = data.scheduleClasses || [];
+  pooyaAbsenceReport = data.pooyaAbsenceReport || [];
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !changes.pooyaAbsenceReport) return;
+    pooyaAbsenceReport = changes.pooyaAbsenceReport.newValue || [];
+    renderHubAbsences();
+    renderScheduleTable();
+  });
   try { await loadVuState(); } catch (err) { console.warn("VU state load failed", err); }
   renderScheduleTable();
   updateFocusCourseSelectOptions();
@@ -5432,7 +5642,9 @@ async function init() {
   try { await initNotes(); } catch (err) { console.warn("Notes init failed", err); }
   try { await initToolsMenuAndPinning(); } catch (err) { console.warn("Tools menu init failed", err); }
   try { await initNotificationsCenter(); } catch (err) { console.warn("Notifications center init failed", err); }
+  initNotificationSettingsUI();
   try { await initVuDashboard(); } catch (err) { console.warn("VU dashboard init failed", err); }
+  renderLiveClassModules();
   await checkUpcomingExamReminders();
 
   // Show onboarding on first installation

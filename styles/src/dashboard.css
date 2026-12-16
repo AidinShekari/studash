@@ -12,14 +12,14 @@
 
 .vu-subtitle, .schedule-subtitle, .settings-section-header p, .settings-subtitle { color: var(--muted); }
 
-/* ---------- Clock + dates (Dastyar-style: heavy numerals, Shamsi date as the hero) ---------- */
+/* ---------- Clock + dates (v1.0: light system-display numerals, Shamsi date below) ---------- */
 .clock {
   margin-top: var(--sd-space-1);
-  font-family: var(--font-sans);
-  font-size: calc(clamp(64px, 6.6vw, 92px) * var(--sd-scale));
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.02em;
+  font-family: var(--font-numeric);
+  font-size: calc(clamp(62px, 7.5vw, 84px) * var(--sd-scale));
+  font-weight: 500;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
   color: var(--foreground);
 }
 .date-today {
@@ -127,32 +127,6 @@
   box-shadow: none;
   font-size: var(--sd-text-body);
 }
-
-/* ---------- Pinned sites: centred grid of app-icon tiles ---------- */
-.pinned-section { inline-size: 100%; max-inline-size: calc(720px * var(--sd-scale)); margin-inline: auto; }
-.pinned-grid {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center; /* a short last row stays centred */
-  gap: var(--sd-space-3);
-}
-.pin-tile {
-  inline-size: calc(104px * var(--sd-scale));
-  flex: none;
-  gap: var(--sd-space-2);
-  padding: var(--sd-space-4) var(--sd-space-2) var(--sd-space-3);
-  background: var(--surface);
-  transition: box-shadow 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
-}
-.pin-tile:hover { transform: translateY(-2px); }
-.pin-tile .pin-favicon {
-  inline-size: calc(44px * var(--sd-scale));
-  block-size: calc(44px * var(--sd-scale));
-  padding: 8px;
-  border-radius: calc(var(--sd-card-radius) * 0.55);
-  background: var(--surface-secondary);
-}
-.pin-tile .pin-title { font-size: var(--sd-text-caption); font-weight: 600; color: var(--foreground); }
 
 /* ---------- Sidebar task list ---------- */
 .sidebar-course-task-item, .task-item, .gcal-event, .sidebar-day-exam-card {
@@ -300,15 +274,7 @@
 .vu-section .vu-header-actions[hidden] { display: none; }
 .vu-section .vu-sync-btn { inline-size: 30px; block-size: 30px; flex: none; }
 
-/* Compact app tiles: pinned tools stay one tap away without dominating the column */
-.pinned-grid { gap: var(--sd-space-2); }
-.pin-tile {
-  inline-size: calc(82px * var(--sd-scale));
-  gap: var(--sd-space-1-5);
-  padding: var(--sd-space-3) var(--sd-space-1) var(--sd-space-2);
-}
-.pin-tile .pin-favicon { inline-size: calc(36px * var(--sd-scale)); block-size: calc(36px * var(--sd-scale)); padding: 6px; }
-.pin-tile .pin-title { font-size: var(--sd-text-micro); }
+
 
 /* Weekly schedule: concise header, compact class cards, quiet separators */
 .schedule-grid-container { border-color: var(--separator); }

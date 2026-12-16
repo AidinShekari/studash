@@ -18,6 +18,20 @@
     </form>
   </dialog>
   <dialog id="d2"><div><header><h2>بدون فیلد</h2></header><div class="content">متن طولانی</div></div></dialog>
+  <!-- Regression fixtures: page jump, tabbed shell, scrolling tabs, truncated text -->
+  <div id="tall" style="block-size: 3000px"></div>
+  <dialog id="courseHubDialog"><div>
+    <header class="course-hub-header"><div class="course-hub-title-group"><div><h2 id="hubCourseTitle" data-expandable>آزمایشگاه سیستم‌های عامل و شبکه‌های کامپیوتری (Operating Systems Lab) — گروه دوم، نیمسال دوم ۱۴۰۴، دانشکده مهندسی آزمایشگاه سیستم‌های عامل و شبکه‌های کامپیوتری (Operating Systems Lab) — گروه دوم، نیمسال دوم ۱۴۰۴، دانشکده مهندسی آزمایشگاه سیستم‌های عامل و شبکه‌های کامپیوتری (Operating Systems Lab) — گروه دوم، نیمسال دوم ۱۴۰۴، دانشکده مهندسی آزمایشگاه سیستم‌های عامل و شبکه‌های کامپیوتری (Operating Systems Lab) — گروه دوم، نیمسال دوم ۱۴۰۴، دانشکده مهندسی </h2></div></div><button type="button" class="dialog-close-btn" aria-label="بستن">×</button></header>
+    <nav class="course-hub-nav" role="tablist" id="tabs" style="max-inline-size: 220px">
+      <button type="button" role="tab" class="hub-tab-btn" id="t1">تکالیف</button>
+      <button type="button" role="tab" class="hub-tab-btn" id="t2">آزمون و کوئیز</button>
+      <button type="button" role="tab" class="hub-tab-btn" id="t3">جزوات و یادداشت‌ها</button>
+      <button type="button" role="tab" class="hub-tab-btn" id="t4">لینک‌ها</button>
+      <button type="button" role="tab" class="hub-tab-btn" id="t5">غیبت‌ها</button>
+    </nav>
+    <div class="hub-tab-content active" id="short">کوتاه</div>
+    <div class="hub-tab-content" id="long"><div style="block-size: 2000px">بلند</div></div>
+  </div></dialog>
   <pre id="results"></pre>
   <script src="../../theme.js"></script>
   <script src="../../jalali.js"></script>

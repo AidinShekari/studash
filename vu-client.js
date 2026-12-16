@@ -485,9 +485,9 @@
   async function getActionEvents(session) {
     try {
       const data = await ajax(session.sesskey, "core_calendar_get_action_events_by_timesort", {
+        // VU's Moodle rejects limittonum / limittononsuspendedevents ("invalid parameter").
         timesortfrom: Math.floor(Date.now() / 1000) - 30 * 86400,
-        limittonum: 50,
-        limittononsuspendedevents: true,
+        limitnum: 50,
       });
       return (data && data.events) || [];
     } catch (e) {
@@ -499,10 +499,22 @@
   // ---------------------------------------------------------------
   // Scraping index pages (one request per course lists every activity)
   // ---------------------------------------------------------------
+  // Only the row's own cells: nested tables (icons, grade breakdowns) must not shift columns.
+  function ownCells(tr) {
+    const out = [];
+    for (const el of tr.children) {
+      if (el.tagName !== "TD" && el.tagName !== "TH") continue;
+      const span = Math.max(1, Number(el.getAttribute && el.getAttribute("colspan")) || 1);
+      for (let i = 0; i < span; i++) out.push(el);
+    }
+    return out;
+  }
+
   function readIndexTable(doc, pageUrl, linkSelector) {
     const table = doc.querySelector("table.generaltable") || doc.querySelector("table");
     if (!table) return [];
-    const headers = [...table.querySelectorAll("thead th")].map((th) => normalizeFa(th.textContent).toLowerCase());
+    const headRow = table.querySelector("thead tr") || table.querySelector("tr");
+    const headers = headRow ? ownCells(headRow).map((th) => normalizeFa(th.textContent).toLowerCase()) : [];
     const col = (re, skip = []) => headers.findIndex((h, i) => !skip.includes(i) && re.test(h));
     const due = col(/due|مهلت|بسته|close|پایان/);
     // "مهلت تحویل" contains «تحویل», so never reuse the due column for submissions.
@@ -510,10 +522,13 @@
     if (submission < 0) submission = col(/تحویل/, [due]);
     const columns = { due, submission, grade: col(/grade|نمره/, [due, submission]) };
     const rows = [];
-    for (const tr of table.querySelectorAll("tbody tr")) {
+    const bodyRows = table.tBodies && table.tBodies.length
+      ? [...table.tBodies].flatMap((tb) => [...tb.rows])
+      : [...table.querySelectorAll("tr")].filter((tr) => tr !== headRow);
+    for (const tr of bodyRows) {
       const link = tr.querySelector(linkSelector);
       if (!link) continue;
-      const cells = [...tr.querySelectorAll("td, th")];
+      const cells = ownCells(tr);
       const cell = (i) => (i >= 0 && cells[i] ? cells[i] : null);
       const url = absoluteUrl(link.getAttribute("href"), pageUrl);
       rows.push({
@@ -528,17 +543,32 @@
     return rows;
   }
 
+  // Text that means "not submitted". Checked before any positive phrase because
+  // most of these also contain «ارسال».
+  const NOT_SUBMITTED_RE = new RegExp([
+    "no submission", "not submitted", "nothing", "new submission", "no attempt", "reopened",
+    "عدم ارسال", "ارسال نکرده", "ارسال نکرد", "ارسال نشده", "ارسال نشد", "ارسال جدید", "تحویل نشده",
+    "نشده", "نگرفته", "ندارد", "بدون", "هیچ", "بازگشایی",
+  ].join("|"));
+  // Only these exact phrases count as submitted (Moodle core strings, fa + en).
+  // vu.um.ac.ir (Moodle 4.0, fa) shows «برای تصحیح تحویل داده شده است» (checked Dec 2026).
+const SUBMITTED_RE = /submitted for grading|^submitted$|برای (?:تصحیح|نمره ?دهی) (?:تحویل داده|ارسال) شده|(?:ارسال|تحویل داده) شده برای (?:تصحیح|نمره ?دهی)|^(?:ارسال|تحویل داده|تحویل) شده(?: است)?$/;
+
   // Returns "submitted" | "draft" | "new" | "unknown"
   function classifySubmission(cell) {
     if (!cell) return "unknown";
-    if (cell.querySelector(".submissionstatussubmitted")) return "submitted";
-    if (cell.querySelector(".submissionstatusdraft")) return "draft";
-    const t = normalizeFa(cell.textContent).toLowerCase();
+    if (cell.classList && cell.classList.contains("submissionstatussubmitted")) return "submitted";
+    if (cell.classList && cell.classList.contains("submissionstatusdraft")) return "draft";
+    const marked = cell.querySelector(".submissionstatussubmitted, .submissionstatusdraft");
+    if (marked) {
+      return marked.classList.contains("submissionstatusdraft") ? "draft" : "submitted";
+    }
+    const t = normalizeFa(cell.textContent).toLowerCase().replace(/[.،:]+$/, "").trim();
     if (!t || t === "-") return "unknown";
     if (/draft|پیش ?نویس/.test(t)) return "draft";
-    if (/no submission|not submitted|nothing|نشده|نگرفته|ندارد|بدون|هیچ|reopened|بازگشایی/.test(t)) return "new";
-    if (/submitted|ارسال|تحویل/.test(t)) return "submitted";
-    return "unknown";
+    if (NOT_SUBMITTED_RE.test(t)) return "new";
+    if (SUBMITTED_RE.test(t)) return "submitted";
+    return "unknown"; // ambiguous → caller checks the assignment page itself
   }
 
   async function getCourseAssignments(courseId) {
@@ -591,10 +621,11 @@
   // ---------------------------------------------------------------
   // Full sync → chrome.storage.local.vuData
   // ---------------------------------------------------------------
+  const LOCK_TTL = 3 * 60 * 1000;
   async function acquireLock() {
     const data = await store.get(STORAGE_KEYS.lock);
     const lock = data[STORAGE_KEYS.lock];
-    if (lock && Date.now() - lock < 10 * 60 * 1000) return false;
+    if (lock && Date.now() - lock < LOCK_TTL) return false;
     await store.set({ [STORAGE_KEYS.lock]: Date.now() });
     return true;
   }
@@ -606,20 +637,21 @@
   };
 
   let syncPromise = null;
-  function syncAll() {
+  function syncAll(options = {}) {
     if (syncPromise) return syncPromise;
+    const force = Boolean(options && options.force);
     const run = async lock => {
       if (!lock) throw new VUError("BUSY");
-      return syncWithStorageLock();
+      return syncWithStorageLock(force);
     };
     const operation = global.navigator?.locks
       ? global.navigator.locks.request("studash-vu-sync", { ifAvailable: true }, run)
-      : syncWithStorageLock();
+      : syncWithStorageLock(force);
     syncPromise = operation.finally(() => { syncPromise = null; });
     return syncPromise;
   }
 
-  async function syncWithStorageLock() {
+  async function syncWithStorageLock(force = false) {
     if (!(await acquireLock())) throw new VUError("BUSY");
     try {
       const prevData = (await store.get(STORAGE_KEYS.data))[STORAGE_KEYS.data] || {};
@@ -654,7 +686,7 @@
           failedCourses.add(course.id);
           items.push(...(prevData.items || []).filter(item =>
             String(item.courseId) === String(course.id) && item.type === type
-          ));
+          ).map(item => ({ ...item, stale: true })));
           return [];
         };
         const assignments = readResult(results[0], "assign");
@@ -667,8 +699,9 @@
           let dueText = a.dueText;
           let gradeText = a.gradeText;
           let due = ev ? ev.timesort * 1000 : (parseMoodleDate(dueText) || { getTime: () => null }).getTime();
+          let staleStatus = false;
 
-          if ((submission === "unknown" || !due) && detailFetches < 15) {
+          if ((submission === "unknown" || !due) && (force || detailFetches < 15)) {
             detailFetches++;
             try {
               const details = await getAssignmentDetails(a.url);
@@ -684,11 +717,20 @@
               if (e.code === "NO_SESSION") throw e;
               failedCourses.add(course.id);
               const previous = prevById.get(id);
-              if (submission === "unknown" && previous) submission = previous.submission;
+              if (submission === "unknown" && previous) { submission = previous.submission; staleStatus = true; }
               if (!due && previous) { due = previous.due; dueText = previous.dueText; }
             }
           }
-          if (submission === "unknown" && ev) submission = "new"; // open action ⇒ not submitted yet
+          // Moodle's assign module drops a student's action event once the work is
+          // submitted, so an open action event means "not submitted", whatever the
+          // index page text said.
+          if (ev && submission !== "draft") submission = "new";
+          // Still unknown (detail-page cap reached or page failed): keep the last
+          // known status, flagged so the dashboard shows it as unconfirmed.
+          if (submission === "unknown" && prevById.get(id)) {
+            submission = prevById.get(id).submission || "unknown";
+            staleStatus = submission === "submitted";
+          }
 
           items.push({
             id,
@@ -701,6 +743,7 @@
             dueText,
             submitted: submission === "submitted",
             submission,
+            stale: staleStatus || undefined,
             grade: cleanGrade(gradeText),
             firstSeen: (prevById.get(id) && prevById.get(id).firstSeen) || Date.now(),
           });
@@ -869,6 +912,8 @@
       cleanText,
       normalizeFa,
       nodeText,
+      classifySubmission,
+      readIndexTable,
       toEnglishDigits,
       jalaliToDate,
     },

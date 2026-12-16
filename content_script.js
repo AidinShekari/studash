@@ -1,670 +1,425 @@
 // ===============================================================
-// StuDash Focus Timer - Floating Cross-Tab Widget (Content Script)
+// StuDash content script
+//  1. vu.um.ac.ir: tell the background when an assignment page loads, so a
+//     submit / remove shows up on the dashboard within seconds.
+//  2. Every top-level page: the floating study-timer widget.
+// Pooya gradebook scraping lives in pooya-gradebook-page.js (GradeItems.php only).
 // ===============================================================
-
 (function () {
-  // ===============================================================
-  // Pooya Portal - Gradebook (دفتر نمره) Live Auto-Scraper
-  // Runs in any frame belonging to pooya.um.ac.ir
-  // ===============================================================
-  if (window.location.hostname === "pooya.um.ac.ir") {
-    function tryScrapePooyaGrades() {
-      try {
-        const isGradePage = window.location.pathname.includes("GradeItems.php");
-        const tables = [...document.querySelectorAll("table")];
-        const gradeTable = tables.find((t) => {
-          const txt = t.textContent;
-          return (txt.includes("درس") || txt.includes("عنوان")) && (txt.includes("نمره") || txt.includes("بارم"));
-        });
+  "use strict";
 
-        if (!gradeTable && !isGradePage) return;
-        if (!gradeTable) return;
-
-        const rows = [...gradeTable.querySelectorAll("tr")];
-        if (rows.length < 2) return;
-
-        const headerRow = rows.find(
-          (r) => r.querySelector("th") || (r.children.length >= 5 && (r.textContent.includes("درس") || r.textContent.includes("عنوان")))
-        );
-        if (!headerRow) return;
-
-        const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
-        const toEngDigits = (s) => (s || "").replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d));
-
-        const headerCells = [...headerRow.children].map((c) => clean(c.textContent));
-        const colIndex = {
-          course: headerCells.findIndex((t) => t.includes("درس")),
-          instructor: headerCells.findIndex((t) => t.includes("استاد")),
-          title: headerCells.findIndex((t) => t.includes("عنوان")),
-          category: headerCells.findIndex((t) => t.includes("دسته")),
-          maxGrade: headerCells.findIndex((t) => t.includes("بارم")),
-          deadline: headerCells.findIndex((t) => t.includes("مهلت")),
-          grade: headerCells.findIndex((t) => t.includes("نمره")),
-        };
-
-        const items = [];
-        for (const tr of rows) {
-          if (tr === headerRow) continue;
-          const cells = [...tr.children].filter((c) => c.tagName === "TD" || c.tagName === "TH");
-          if (cells.length < 5) continue;
-
-          const getCol = (idx) => (idx >= 0 && idx < cells.length ? clean(cells[idx].textContent) : "");
-          const course = getCol(colIndex.course);
-          const title = getCol(colIndex.title);
-          if (!course && !title) continue;
-
-          const instructor = getCol(colIndex.instructor);
-          const category = getCol(colIndex.category);
-          const maxGradeRaw = getCol(colIndex.maxGrade);
-          const deadline = getCol(colIndex.deadline);
-          const gradeRaw = getCol(colIndex.grade);
-
-          const maxGrade = toEngDigits(maxGradeRaw).trim();
-          const grade = toEngDigits(gradeRaw).trim();
-          const hasGrade = grade !== "" && grade !== "-" && grade !== "—" && !isNaN(parseFloat(grade));
-
-          const key = `${course}_${title}_${category}`.replace(/[\s\-_.]+/g, "_");
-          items.push({
-            id: key,
-            course,
-            instructor,
-            title,
-            category,
-            maxGrade,
-            deadline,
-            grade: hasGrade ? grade : null,
-            rawGrade: gradeRaw,
-            hasGrade,
-          });
-        }
-
-        if (items.length > 0) {
-          chrome.runtime.sendMessage({
-            action: "POOYA_GRADES_SCRAPED",
-            items,
-          }).catch(() => {});
-        }
-      } catch (err) {
-        console.warn("[StuDash ContentScript] Pooya scrape error:", err);
-      }
-    }
-
-    tryScrapePooyaGrades();
-    setTimeout(tryScrapePooyaGrades, 1500);
-    setTimeout(tryScrapePooyaGrades, 3500);
+  // ---------------------------------------------------------------
+  // 1. VU assignment activity hook
+  // ---------------------------------------------------------------
+  if (location.hostname === "vu.um.ac.ir" && window === window.top && /\/mod\/assign\/view\.php/.test(location.pathname)) {
+    const ping = () => {
+      try { chrome.runtime.sendMessage({ action: "VU_ASSIGN_ACTIVITY" }).catch(() => {}); } catch (e) {}
+    };
+    ping(); // Moodle lands here after submit, remove and save-draft
+    window.addEventListener("pagehide", ping, { once: true });
   }
 
-  // Prevent duplicate injection for floating timer
+  // ---------------------------------------------------------------
+  // 2. Floating study timer
+  // ---------------------------------------------------------------
+  if (window !== window.top) return;
+  if (location.protocol === "chrome-extension:") return;
   if (document.getElementById("studash-floating-root")) return;
 
-  // Don't inject floating timer in iframe or extension pages
-  if (window !== window.top) return;
-  if (window.location.protocol === "chrome-extension:") return;
+  const MODE = {
+    study: { label: "پارت مطالعه", icon: "target" },
+    break: { label: "استراحت", icon: "cup" },
+    stopwatch: { label: "کرنومتر", icon: "stopwatch" },
+  };
 
-  let timerState = null;
-  let isMinimized = false;
-  let isDragging = false;
-  let dragStartX, dragStartY;
-  let initialLeft, initialTop;
-  let tickInterval = null;
+  // Inline SVG icons (stroke = currentColor) so every OS renders them the same.
+  const ICONS = {
+    play: '<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.2-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" fill="currentColor" stroke="none"/>',
+    pause: '<rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor" stroke="none"/>',
+    reset: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/>',
+    minimize: '<path d="M6 12h12"/>',
+    close: '<path d="M7 7l10 10M17 7 7 17"/>',
+    target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>',
+    cup: '<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V9Z"/><path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M9 3.5v2.5M12.5 3.5v2.5"/>',
+    stopwatch: '<circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V10M10 3h4M18.5 6.5 17 8"/>',
+    book: '<path d="M5 5.5A1.5 1.5 0 0 1 6.5 4H19v14H6.5A1.5 1.5 0 0 0 5 19.5v-14Z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19"/>',
+  };
+  const svg = (name, size = 16) =>
+    `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
-  // 1. Create Root Host & Shadow DOM
-  const rootHost = document.createElement("div");
-  rootHost.id = "studash-floating-root";
-  rootHost.style.position = "fixed";
-  rootHost.style.zIndex = "2147483647";
-  rootHost.style.bottom = "24px";
-  rootHost.style.left = "24px";
-  rootHost.style.fontFamily = "'Vazirmatn', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-  rootHost.style.userSelect = "none";
-  rootHost.style.lineHeight = "1.4";
-  document.documentElement.appendChild(rootHost);
+  const faDigits = (v) => String(v).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
+  const pad = (n) => String(n).padStart(2, "0");
+  const formatTime = (secs) => {
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    const s = secs % 60;
+    return faDigits(h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`);
+  };
 
-  const shadow = rootHost.attachShadow({ mode: "open" });
-
-  // Follow the StuDash appearance: theme.js publishes resolved colours for both modes
-  // (appearancePalette) so the widget matches the dashboard without loading page CSS.
-  const schemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
-  let studashPalette = null;
-  function applyStudashPalette() {
-    if (!studashPalette) return;
-    const mode = studashPalette.mode === "system" ? (schemeQuery.matches ? "dark" : "light") : studashPalette.mode;
-    const tokens = studashPalette[mode];
-    if (!tokens) return;
-    for (const [key, value] of Object.entries(tokens)) rootHost.style.setProperty(`--w-${key}`, value);
-  }
+  // Load Vazirmatn from the extension (an @font-face inside a shadow root is ignored).
+  const FONT = "StudashVazirmatn";
   try {
-    chrome.storage.local.get("appearancePalette", (res) => {
-      studashPalette = res && res.appearancePalette;
-      applyStudashPalette();
-    });
-    chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === "local" && changes.appearancePalette) {
-        studashPalette = changes.appearancePalette.newValue;
-        applyStudashPalette();
-      }
-    });
-    schemeQuery.addEventListener("change", applyStudashPalette);
+    if (![...document.fonts].some((f) => f.family === FONT)) {
+      const face = new FontFace(FONT, `url(${chrome.runtime.getURL("fonts/vazirmatn/Vazirmatn-Variable.woff2")}) format("woff2")`, {
+        weight: "100 900",
+        display: "swap",
+      });
+      document.fonts.add(face);
+      face.load().catch(() => {});
+    }
   } catch (e) {}
 
-  // 2. Inject Isolated Styles
-  const style = document.createElement("style");
-  style.textContent = `
-    :host {
-      --w-surface: #1a1d38; --w-fg: #f4f1ea; --w-muted: #9aa0c0; --w-border: rgba(255,255,255,.1);
-      --w-accent: #f2a65a; --w-accent-hover: #f7b96e; --w-accent-text: #f2a65a; --w-on-accent: #1a1329;
-      --w-success: #6fcf97; --w-success-text: #6fcf97; --w-on-success: #0d2217; --w-shadow: rgba(0,0,0,.5);
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+  // Host: the only fixed-position element.
+  const host = document.createElement("div");
+  host.id = "studash-floating-root";
+  host.style.cssText = "position:fixed;z-index:2147483647;inset:auto auto 24px 24px;display:none;";
+  document.documentElement.appendChild(host);
+  const shadow = host.attachShadow({ mode: "open" });
 
-    .studash-pill-wrap {
-      position: fixed;
-      bottom: 24px;
-      left: 24px;
-      display: flex;
-      flex-direction: column;
-      background: color-mix(in oklab, var(--w-surface) 94%, transparent);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border: 1px solid color-mix(in oklab, var(--w-accent) 40%, transparent);
-      border-radius: 16px;
-      box-shadow: 0 12px 36px var(--w-shadow), 0 0 24px color-mix(in oklab, var(--w-accent) 18%, transparent);
-      color: var(--w-fg);
-      direction: rtl;
-      transition: box-shadow 0.2s ease, opacity 0.2s ease;
-      cursor: grab;
-      width: 275px;
-      overflow: hidden;
-      font-size: 12px;
-    }
-
-    .studash-pill-wrap:active {
-      cursor: grabbing;
-    }
-
-    .studash-pill-wrap.is-break {
-      border-color: color-mix(in oklab, var(--w-success) 45%, transparent);
-      box-shadow: 0 12px 36px var(--w-shadow), 0 0 24px color-mix(in oklab, var(--w-success) 20%, transparent);
-    }
-
-    .studash-pill-wrap.is-minimized {
-      width: 48px;
-      height: 48px;
-      border-radius: 50%;
-      align-items: center;
-      justify-content: center;
-      padding: 0;
-      cursor: pointer;
-    }
-
-    .pill-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 8px 12px 6px;
-      border-bottom: 1px solid color-mix(in oklab, var(--w-fg) 8%, transparent);
-      background: color-mix(in oklab, var(--w-fg) 3%, transparent);
-    }
-
-    .pill-mode-tag {
-      font-size: 11px;
-      font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 999px;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-
-    .pill-mode-tag.tag-study {
-      background: color-mix(in oklab, var(--w-accent) 20%, transparent);
-      color: var(--w-accent-text);
-    }
-
-    .pill-mode-tag.tag-break {
-      background: color-mix(in oklab, var(--w-success) 20%, transparent);
-      color: var(--w-success-text);
-    }
-
-    .pill-mode-tag.tag-stopwatch {
-      background: rgba(111, 200, 242, 0.2);
-      color: #6fc8f2;
-    }
-
-    .pill-actions {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-
-    .pill-btn-icon {
-      background: none;
-      border: none;
-      color: var(--w-muted);
-      width: 22px;
-      height: 22px;
-      border-radius: 6px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 13px;
-      font-family: inherit;
-      transition: all 0.15s ease;
-    }
-
-    .pill-btn-icon:hover {
-      background: color-mix(in oklab, var(--w-fg) 12%, transparent);
-      color: var(--w-fg);
-    }
-
-    .pill-body {
-      padding: 10px 14px 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .pill-subject {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--w-fg);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 100%;
-      text-align: right;
-    }
-
-    .pill-main-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .pill-time {
-      font-size: 26px;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-      color: var(--w-fg);
-      letter-spacing: 0.02em;
-      line-height: 1;
-      direction: ltr;
-      text-align: left;
-    }
-
-    .pill-controls {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .pill-ctrl-btn {
-      border: none;
-      border-radius: 999px;
-      font-family: inherit;
-      font-size: 11.5px;
-      font-weight: 700;
-      padding: 5px 12px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      transition: all 0.15s ease;
-      white-space: nowrap;
-    }
-
-    .pill-ctrl-primary {
-      background: var(--w-accent);
-      color: var(--w-on-accent);
-    }
-
-    .pill-ctrl-primary:hover {
-      background: var(--w-accent-hover);
-      transform: scale(1.03);
-    }
-
-    .pill-ctrl-primary.btn-break {
-      background: var(--w-success);
-      color: var(--w-on-success);
-    }
-
-    .pill-ctrl-primary.btn-break:hover {
-      background: var(--w-success);
-    }
-
-    .pill-ctrl-secondary {
-      background: color-mix(in oklab, var(--w-fg) 8%, transparent);
-      color: var(--w-muted);
-      padding: 5px 8px;
-    }
-
-    .pill-ctrl-secondary:hover {
-      background: color-mix(in oklab, var(--w-fg) 16%, transparent);
-      color: var(--w-fg);
-    }
-
-    /* Minimized Floating Bubble */
-    .mini-bubble {
-      display: none;
-      width: 100%;
-      height: 100%;
-      align-items: center;
-      justify-content: center;
-      flex-direction: column;
-      cursor: pointer;
-    }
-
-    .studash-pill-wrap.is-minimized .pill-header,
-    .studash-pill-wrap.is-minimized .pill-body {
-      display: none;
-    }
-
-    .studash-pill-wrap.is-minimized .mini-bubble {
-      display: flex;
-    }
-
-    .mini-bubble-time {
-      font-size: 11px;
-      font-weight: 800;
-      color: var(--w-accent-text);
-      line-height: 1;
-      direction: ltr;
-    }
-
-    .mini-bubble-icon {
-      font-size: 13px;
-      margin-bottom: 2px;
-    }
-
-    .studash-pill-wrap.is-break .mini-bubble-time {
-      color: var(--w-success-text);
-    }
-  `;
-  shadow.appendChild(style);
-
-  // 3. Inject Markup Container
-  const container = document.createElement("div");
-  container.className = "studash-pill-wrap";
-  shadow.appendChild(container);
-
-  // Helper Formatter
-  function faDigits(str) {
-    return String(str).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
+  // Follow the StuDash appearance: theme.js publishes resolved colours for both modes.
+  const schemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  let palette = null;
+  function applyPalette() {
+    if (!palette) return;
+    const mode = palette.mode === "system" ? (schemeQuery.matches ? "dark" : "light") : palette.mode;
+    const tokens = palette[mode];
+    if (!tokens) return;
+    for (const [key, value] of Object.entries(tokens)) host.style.setProperty(`--w-${key}`, value);
   }
 
-  function formatTime(seconds) {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    const pad = (n) => (n < 10 ? "0" + n : n);
-    return `${pad(m)}:${pad(s)}`;
-  }
-
-  // Render Widget UI
-  function renderWidget() {
-    if (!timerState || timerState.showFloatingWidget === false || (!timerState.isRunning && !timerState.isPaused)) {
-      container.style.display = "none";
-      return;
-    }
-
-    container.style.display = "flex";
-    container.classList.toggle("is-break", timerState.mode === "break");
-    container.classList.toggle("is-minimized", isMinimized);
-
-    let modeLabel = "🎯 پارت مطالعه";
-    let modeClass = "tag-study";
-    if (timerState.mode === "break") {
-      modeLabel = "☕ وقت استراحت";
-      modeClass = "tag-break";
-    } else if (timerState.mode === "stopwatch") {
-      modeLabel = "⏱️ کرنومتر آزاد";
-      modeClass = "tag-stopwatch";
-    }
-
-    let currentSecs = 0;
-    if (timerState.mode === "stopwatch") {
-      if (timerState.isRunning && !timerState.isPaused && timerState.startedAt) {
-        currentSecs = Math.max(0, Math.floor((Date.now() - timerState.startedAt) / 1000));
-      } else {
-        currentSecs = timerState.elapsedSeconds || 0;
+  shadow.innerHTML = `
+    <style>
+      :host {
+        --w-surface: #1a1d38; --w-fg: #f4f1ea; --w-muted: #9aa0c0; --w-border: rgba(255,255,255,.12);
+        --w-accent: #f2a65a; --w-accent-hover: #f7b96e; --w-accent-text: #f2a65a; --w-on-accent: #1a1329;
+        --w-success: #6fcf97; --w-success-text: #6fcf97; --w-on-success: #0d2217; --w-shadow: rgba(0,0,0,.35);
+        --tone: var(--w-accent); --tone-text: var(--w-accent-text); --on-tone: var(--w-on-accent);
+        all: initial;
       }
-    } else {
-      if (timerState.isRunning && !timerState.isPaused && timerState.targetEndTime) {
-        currentSecs = Math.max(0, Math.ceil((timerState.targetEndTime - Date.now()) / 1000));
-      } else {
-        currentSecs = timerState.remainingSeconds || 0;
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      .card {
+        font-family: ${FONT}, Vazirmatn, Tahoma, system-ui, sans-serif;
+        direction: rtl; color: var(--w-fg); line-height: 1.4;
+        width: 248px; padding: 12px 14px 14px;
+        background: var(--w-surface);
+        border: 1px solid var(--w-border);
+        border-radius: 18px;
+        box-shadow: 0 12px 32px -8px var(--w-shadow), 0 2px 6px -2px var(--w-shadow);
+        cursor: grab; touch-action: none; user-select: none;
+        display: grid; gap: 10px;
       }
-    }
+      .card.dragging { cursor: grabbing; }
+      .card[data-mode="break"] { --tone: var(--w-success); --tone-text: var(--w-success-text); --on-tone: var(--w-on-success); }
+      .card[data-mode="stopwatch"] { --tone: var(--w-fg); --tone-text: var(--w-fg); --on-tone: var(--w-surface); }
 
-    const timeFormatted = formatTime(currentSecs);
-    const primaryBtnIcon = timerState.isRunning ? "⏸️" : "▶️";
-    const primaryBtnText = timerState.isRunning ? "توقف" : (timerState.isPaused ? "ادامه" : "شروع");
-    const primaryBtnClass = timerState.mode === "break" ? "pill-ctrl-primary btn-break" : "pill-ctrl-primary";
+      .head { display: flex; align-items: center; gap: 8px; }
+      .mode {
+        display: inline-flex; align-items: center; gap: 6px;
+        font-size: 12px; font-weight: 600; color: var(--tone-text);
+      }
+      .mode .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--tone); }
+      .card.paused .mode .dot { opacity: .35; }
+      .spacer { flex: 1; }
 
-    container.innerHTML = `
-      <div class="pill-header">
-        <span class="pill-mode-tag ${modeClass}">${modeLabel}</span>
-        <div class="pill-actions">
-          <button type="button" class="pill-btn-icon" id="btnMinimize" title="کوچک کردن ویجت">_</button>
-          <button type="button" class="pill-btn-icon" id="btnClose" title="مخفی‌سازی در این صفحه">×</button>
+      button {
+        font: inherit; color: inherit; background: none; border: 0; cursor: pointer;
+        display: inline-flex; align-items: center; justify-content: center;
+        transition: background-color .15s ease, color .15s ease, opacity .15s ease;
+      }
+      button:focus-visible { outline: 2px solid var(--tone); outline-offset: 2px; }
+      .icon-btn { width: 26px; height: 26px; border-radius: 8px; color: var(--w-muted); }
+      .icon-btn:hover { background: color-mix(in srgb, var(--w-fg) 8%, transparent); color: var(--w-fg); }
+
+      .subject {
+        display: flex; align-items: center; gap: 6px; min-width: 0;
+        font-size: 12.5px; color: var(--w-muted);
+      }
+      .subject span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+      .row { display: flex; align-items: center; gap: 8px; }
+      .time {
+        flex: 1; font-size: 30px; font-weight: 700; letter-spacing: -.5px;
+        font-variant-numeric: tabular-nums; direction: ltr; text-align: right;
+      }
+      .primary {
+        width: 40px; height: 40px; border-radius: 50%;
+        background: var(--tone); color: var(--on-tone);
+      }
+      .primary:hover { opacity: .9; }
+      .secondary {
+        width: 34px; height: 34px; border-radius: 50%; color: var(--w-muted);
+        background: color-mix(in srgb, var(--w-fg) 7%, transparent);
+      }
+      .secondary:hover { color: var(--w-fg); background: color-mix(in srgb, var(--w-fg) 12%, transparent); }
+
+      .bar { height: 4px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--w-fg) 10%, transparent); }
+      .bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--tone); transition: width 1s linear; }
+      .card[data-mode="stopwatch"] .bar { display: none; }
+
+      /* Minimised: a small round bubble with a progress ring */
+      .bubble {
+        display: none; position: relative; width: 56px; height: 56px; border-radius: 50%;
+        background: var(--w-surface); border: 1px solid var(--w-border); color: var(--w-fg);
+        box-shadow: 0 8px 22px -6px var(--w-shadow);
+        cursor: grab; touch-action: none;
+        font-family: ${FONT}, Vazirmatn, Tahoma, system-ui, sans-serif;
+        flex-direction: column; align-items: center; justify-content: center; line-height: 1;
+      }
+      .bubble svg.ring { position: absolute; inset: 3px; width: 48px; height: 48px; transform: rotate(-90deg); }
+      .bubble .ring-bg { stroke: color-mix(in srgb, var(--w-fg) 10%, transparent); }
+      .bubble .ring-fg { stroke: var(--tone); transition: stroke-dashoffset 1s linear; }
+      .bubble b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+      .bubble small { font-size: 9.5px; color: var(--w-muted); margin-top: 2px; }
+      .min .card { display: none; }
+      .min .bubble { display: flex; }
+
+      @media (prefers-reduced-motion: reduce) {
+        .bar i, .bubble .ring-fg, button { transition: none; }
+      }
+    </style>
+    <div class="wrap">
+      <section class="card" part="card" role="group" aria-label="تایمر مطالعه StuDash">
+        <div class="head">
+          <span class="mode"><span class="dot"></span><span class="mode-icon"></span><span class="mode-label"></span></span>
+          <span class="spacer"></span>
+          <button type="button" class="icon-btn" data-act="minimize" title="کوچک کردن" aria-label="کوچک کردن">${svg("minimize", 15)}</button>
+          <button type="button" class="icon-btn" data-act="close" title="پنهان تا پایان این جلسه" aria-label="پنهان کردن">${svg("close", 15)}</button>
         </div>
-      </div>
-
-      <div class="pill-body">
-        <div class="pill-subject" title="${timerState.subjectTitle || "مطالعه آزاد"}">
-          📚 ${timerState.subjectTitle || "مطالعه آزاد"}
+        <div class="subject">${svg("book", 14)}<span class="subject-text"></span></div>
+        <div class="row">
+          <div class="time" aria-live="off"></div>
+          <button type="button" class="secondary" data-act="reset" title="ریست" aria-label="ریست تایمر">${svg("reset", 16)}</button>
+          <button type="button" class="primary" data-act="toggle"></button>
         </div>
-        <div class="pill-main-row">
-          <div class="pill-time" id="pillTimeDisplay">${faDigits(timeFormatted)}</div>
-          <div class="pill-controls">
-            <button type="button" class="${primaryBtnClass} pill-ctrl-btn" id="btnPrimaryAction">
-              <span>${primaryBtnIcon}</span>
-              <span>${primaryBtnText}</span>
-            </button>
-            <button type="button" class="pill-ctrl-secondary pill-ctrl-btn" id="btnResetAction" title="ریست تایمر">
-              🔄
-            </button>
-          </div>
-        </div>
+        <div class="bar"><i></i></div>
+      </section>
+      <div class="bubble" role="button" tabindex="0" aria-label="باز کردن تایمر">
+        <svg class="ring" viewBox="0 0 48 48" aria-hidden="true">
+          <circle class="ring-bg" cx="24" cy="24" r="21" fill="none" stroke-width="3"/>
+          <circle class="ring-fg" cx="24" cy="24" r="21" fill="none" stroke-width="3" stroke-linecap="round" stroke-dasharray="131.95" stroke-dashoffset="131.95"/>
+        </svg>
+        <b class="bubble-time"></b><small>دقیقه</small>
       </div>
+    </div>`;
 
-      <!-- Minimized State Bubble -->
-      <div class="mini-bubble" id="miniBubble" title="برای باز کردن کلیک کنید">
-        <span class="mini-bubble-icon">${timerState.mode === "break" ? "☕" : "🎯"}</span>
-        <span class="mini-bubble-time">${faDigits(timeFormatted.split(":")[0])}m</span>
-      </div>
-    `;
+  const $ = (sel) => shadow.querySelector(sel);
+  const wrap = $(".wrap");
+  const card = $(".card");
+  const bubble = $(".bubble");
+  const el = {
+    modeIcon: $(".mode-icon"),
+    modeLabel: $(".mode-label"),
+    subject: $(".subject-text"),
+    time: $(".time"),
+    toggle: $('[data-act="toggle"]'),
+    bar: $(".bar i"),
+    ring: $(".ring-fg"),
+    bubbleTime: $(".bubble-time"),
+  };
 
-    // Event Handlers
-    const btnMinimize = container.querySelector("#btnMinimize");
-    if (btnMinimize) {
-      btnMinimize.addEventListener("click", (e) => {
-        e.stopPropagation();
-        isMinimized = true;
-        renderWidget();
-      });
+  let state = null;
+  let minimized = false;
+  let dismissedMode = null; // closed with × → hidden until this session ends
+  let lastToggleRunning = null;
+  let lastMode = null;
+
+  const isActive = () => state && (state.isRunning || state.isPaused);
+
+  function currentSeconds() {
+    if (!state) return 0;
+    const live = state.isRunning && !state.isPaused;
+    if (state.mode === "stopwatch") {
+      return live && state.startedAt ? Math.max(0, Math.floor((Date.now() - state.startedAt) / 1000)) : state.elapsedSeconds || 0;
     }
+    return live && state.targetEndTime
+      ? Math.max(0, Math.ceil((state.targetEndTime - Date.now()) / 1000))
+      : state.remainingSeconds || 0;
+  }
 
-    const miniBubble = container.querySelector("#miniBubble");
-    if (miniBubble) {
-      miniBubble.addEventListener("click", () => {
-        isMinimized = false;
-        renderWidget();
-      });
-    }
-
-    const btnClose = container.querySelector("#btnClose");
-    if (btnClose) {
-      btnClose.addEventListener("click", (e) => {
-        e.stopPropagation();
-        container.style.display = "none";
-      });
-    }
-
-    const btnPrimaryAction = container.querySelector("#btnPrimaryAction");
-    if (btnPrimaryAction) {
-      btnPrimaryAction.addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (timerState.isRunning) {
-          chrome.runtime.sendMessage({ action: "PAUSE_TIMER" }, (st) => {
-            if (st) { timerState = st; renderWidget(); }
-          });
-        } else if (timerState.isPaused) {
-          chrome.runtime.sendMessage({ action: "RESUME_TIMER" }, (st) => {
-            if (st) { timerState = st; renderWidget(); }
-          });
-        } else {
-          chrome.runtime.sendMessage({ action: "START_TIMER" }, (st) => {
-            if (st) { timerState = st; renderWidget(); }
-          });
-        }
-      });
-    }
-
-    const btnResetAction = container.querySelector("#btnResetAction");
-    if (btnResetAction) {
-      btnResetAction.addEventListener("click", (e) => {
-        e.stopPropagation();
-        chrome.runtime.sendMessage({ action: "RESET_TIMER" }, (st) => {
-          if (st) { timerState = st; renderWidget(); }
-        });
-      });
+  function tick() {
+    if (!isActive()) return;
+    const secs = currentSeconds();
+    el.time.textContent = formatTime(secs);
+    el.bubbleTime.textContent = faDigits(Math.floor(secs / 60));
+    const total = state.totalSeconds || (state.mode === "break" ? state.breakMinutes : state.studyMinutes) * 60 || 0;
+    const done = state.mode === "stopwatch" || !total ? 0 : Math.min(1, Math.max(0, 1 - secs / total));
+    el.bar.style.width = `${done * 100}%`;
+    el.ring.style.strokeDashoffset = String(131.95 * (1 - done));
+    if (state.mode !== "stopwatch" && secs <= 0 && state.isRunning) {
+      state.isRunning = false;
+      send("GET_TIMER_STATE");
     }
   }
 
-  // 4. Drag & Drop Handling
-  function makeDraggable() {
-    container.addEventListener("mousedown", (e) => {
-      // Don't drag when clicking buttons
-      if (e.target.closest("button") || e.target.closest(".pill-controls")) return;
+  function render() {
+    // The dismissal ends with the session (stopped, finished, or switched mode).
+    if (dismissedMode && (!isActive() || state.mode !== dismissedMode)) {
+      dismissedMode = null;
+      try { chrome.storage.local.remove("floatingTimerDismissed"); } catch (e) {}
+    }
+    const visible = isActive() && state.showFloatingWidget !== false && !dismissedMode;
+    host.style.display = visible ? "block" : "none";
+    if (!visible) return;
 
-      isDragging = true;
-      dragStartX = e.clientX;
-      dragStartY = e.clientY;
+    const mode = MODE[state.mode] ? state.mode : "study";
+    if (mode !== lastMode) {
+      lastMode = mode;
+      card.dataset.mode = mode;
+      el.modeIcon.innerHTML = svg(MODE[mode].icon, 13);
+      el.modeLabel.textContent = MODE[mode].label;
+      // The bubble takes its tone from the card's mode
+      bubble.style.setProperty("--tone", mode === "break" ? "var(--w-success)" : mode === "stopwatch" ? "var(--w-fg)" : "var(--w-accent)");
+    }
+    card.classList.toggle("paused", !state.isRunning);
+    wrap.classList.toggle("min", minimized);
+    el.subject.textContent = state.subjectTitle || "مطالعه آزاد"; // textContent: never parsed as HTML
+    el.subject.parentElement.title = el.subject.textContent;
 
-      const rect = container.getBoundingClientRect();
-      initialLeft = rect.left;
-      initialTop = rect.top;
-
-      // Switch from bottom/left to top/left coordinates
-      container.style.bottom = "auto";
-      container.style.right = "auto";
-      container.style.left = `${initialLeft}px`;
-      container.style.top = `${initialTop}px`;
-      container.style.transition = "none";
-
-      const onMouseMove = (ev) => {
-        if (!isDragging) return;
-        const dx = ev.clientX - dragStartX;
-        const dy = ev.clientY - dragStartY;
-
-        let newLeft = initialLeft + dx;
-        let newTop = initialTop + dy;
-
-        // Viewport bounds clamp
-        const padding = 10;
-        const maxLeft = window.innerWidth - container.offsetWidth - padding;
-        const maxTop = window.innerHeight - container.offsetHeight - padding;
-
-        newLeft = Math.max(padding, Math.min(newLeft, maxLeft));
-        newTop = Math.max(padding, Math.min(newTop, maxTop));
-
-        container.style.left = `${newLeft}px`;
-        container.style.top = `${newTop}px`;
-      };
-
-      const onMouseUp = () => {
-        isDragging = false;
-        container.style.transition = "";
-        window.removeEventListener("mousemove", onMouseMove);
-        window.removeEventListener("mouseup", onMouseUp);
-
-        // Persist position
-        try {
-          chrome.storage.local.set({
-            focusTimerPosition: { left: container.style.left, top: container.style.top },
-          });
-        } catch (err) {}
-      };
-
-      window.addEventListener("mousemove", onMouseMove);
-      window.addEventListener("mouseup", onMouseUp);
-    });
+    const running = Boolean(state.isRunning);
+    if (running !== lastToggleRunning) {
+      lastToggleRunning = running;
+      el.toggle.innerHTML = svg(running ? "pause" : "play", 18);
+      el.toggle.title = running ? "توقف" : "ادامه";
+      el.toggle.setAttribute("aria-label", el.toggle.title);
+    }
+    tick();
   }
 
-  // Restore saved position
-  try {
-    chrome.storage.local.get("focusTimerPosition", (res) => {
-      if (res && res.focusTimerPosition) {
-        container.style.bottom = "auto";
-        container.style.right = "auto";
-        container.style.left = res.focusTimerPosition.left;
-        container.style.top = res.focusTimerPosition.top;
-      }
-    });
-  } catch (err) {}
-
-  makeDraggable();
-
-  // 5. Local Timer Ticker
-  function startLocalTicker() {
-    if (tickInterval) clearInterval(tickInterval);
-    tickInterval = setInterval(() => {
-      if (timerState && timerState.isRunning && !timerState.isPaused) {
-        let currentSecs = 0;
-        if (timerState.mode === "stopwatch") {
-          if (timerState.startedAt) {
-            currentSecs = Math.max(0, Math.floor((Date.now() - timerState.startedAt) / 1000));
-          } else {
-            currentSecs = (timerState.elapsedSeconds || 0) + 1;
-            timerState.elapsedSeconds = currentSecs;
-          }
-        } else {
-          if (timerState.targetEndTime) {
-            currentSecs = Math.max(0, Math.ceil((timerState.targetEndTime - Date.now()) / 1000));
-            timerState.remainingSeconds = currentSecs;
-            if (currentSecs <= 0 && timerState.isRunning) {
-              timerState.isRunning = false;
-              chrome.runtime.sendMessage({ action: "GET_TIMER_STATE" }, (st) => {
-                if (st) { timerState = st; renderWidget(); }
-              });
-            }
-          } else if (timerState.remainingSeconds > 0) {
-            timerState.remainingSeconds -= 1;
-            currentSecs = timerState.remainingSeconds;
-          }
-        }
-
-        const displayEl = container.querySelector("#pillTimeDisplay");
-        if (displayEl) {
-          displayEl.textContent = faDigits(formatTime(currentSecs));
-        }
-
-        const miniTimeEl = container.querySelector(".mini-bubble-time");
-        if (miniTimeEl) {
-          miniTimeEl.textContent = `${faDigits(Math.floor(currentSecs / 60))}m`;
-        }
-      }
-    }, 1000);
+  function send(action) {
+    try {
+      chrome.runtime.sendMessage({ action }, (st) => {
+        if (chrome.runtime.lastError) return;
+        if (st && !st.error) { state = st; render(); }
+      });
+    } catch (e) {}
   }
 
-  // 6. Listen to Background Updates
-  chrome.runtime.onMessage.addListener((msg) => {
-    if (msg.action === "TIMER_STATE_UPDATED" && msg.state) {
-      timerState = msg.state;
-      renderWidget();
+  // Buttons (click fires only when the pointer did not drag; see below)
+  shadow.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    e.stopPropagation();
+    switch (btn.dataset.act) {
+      case "toggle":
+        send(state.isRunning ? "PAUSE_TIMER" : state.isPaused ? "RESUME_TIMER" : "START_TIMER");
+        break;
+      case "reset":
+        send("RESET_TIMER");
+        break;
+      case "minimize":
+        minimized = true;
+        saveUi();
+        render();
+        break;
+      case "close":
+        dismissedMode = state.mode;
+        try { chrome.storage.local.set({ floatingTimerDismissed: { mode: state.mode, at: Date.now() } }); } catch (err) {}
+        render();
+        break;
     }
   });
 
-  // Initial Fetch
+  const expand = () => { minimized = false; saveUi(); render(); };
+  bubble.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); expand(); }
+  });
+
+  // ---- Dragging (pointer events: mouse, pen and touch) ----
+  const MARGIN = 8;
+  function clampInto(left, top) {
+    const r = host.getBoundingClientRect();
+    const maxLeft = Math.max(MARGIN, window.innerWidth - r.width - MARGIN);
+    const maxTop = Math.max(MARGIN, window.innerHeight - r.height - MARGIN);
+    return [Math.min(Math.max(MARGIN, left), maxLeft), Math.min(Math.max(MARGIN, top), maxTop)];
+  }
+  function placeAt(left, top) {
+    const [l, t] = clampInto(left, top);
+    host.style.inset = `${t}px auto auto ${l}px`;
+    return [l, t];
+  }
+
+  function startDrag(e) {
+    if (e.button !== 0 || e.target.closest("button")) return;
+    const handle = e.currentTarget;
+    const rect = host.getBoundingClientRect();
+    const start = { x: e.clientX, y: e.clientY, left: rect.left, top: rect.top };
+    let moved = false;
+    handle.setPointerCapture(e.pointerId);
+
+    const onMove = (ev) => {
+      const dx = ev.clientX - start.x;
+      const dy = ev.clientY - start.y;
+      if (!moved && Math.hypot(dx, dy) < 4) return; // a click, not a drag
+      moved = true;
+      card.classList.add("dragging");
+      placeAt(start.left + dx, start.top + dy);
+    };
+    const onUp = () => {
+      handle.removeEventListener("pointermove", onMove);
+      handle.removeEventListener("pointerup", onUp);
+      handle.removeEventListener("pointercancel", onUp);
+      card.classList.remove("dragging");
+      if (moved) {
+        const r = host.getBoundingClientRect();
+        try { chrome.storage.local.set({ focusTimerPosition: { left: r.left, top: r.top } }); } catch (err) {}
+      } else if (handle === bubble) {
+        expand();
+      }
+    };
+    handle.addEventListener("pointermove", onMove);
+    handle.addEventListener("pointerup", onUp);
+    handle.addEventListener("pointercancel", onUp);
+  }
+  card.addEventListener("pointerdown", startDrag);
+  bubble.addEventListener("pointerdown", startDrag);
+
+  // Keep the widget on screen when the window shrinks.
+  window.addEventListener("resize", () => {
+    if (host.style.display === "none" || !host.style.inset.endsWith("px")) return;
+    const r = host.getBoundingClientRect();
+    placeAt(r.left, r.top);
+  });
+
+  function saveUi() {
+    try { chrome.storage.local.set({ floatingTimerMinimized: minimized }); } catch (e) {}
+  }
+
+  // ---- State ----
   try {
-    chrome.runtime.sendMessage({ action: "GET_TIMER_STATE" }, (state) => {
-      if (state) {
-        timerState = state;
-        renderWidget();
-        startLocalTicker();
+    chrome.storage.local.get(["appearancePalette", "focusTimerPosition", "floatingTimerMinimized", "floatingTimerDismissed"], (res) => {
+      if (!res) return;
+      palette = res.appearancePalette || null;
+      applyPalette();
+      minimized = Boolean(res.floatingTimerMinimized);
+      dismissedMode = (res.floatingTimerDismissed && res.floatingTimerDismissed.mode) || null;
+      const pos = res.focusTimerPosition;
+      if (pos) {
+        // Older versions saved "123px" strings.
+        const left = parseFloat(pos.left);
+        const top = parseFloat(pos.top);
+        if (Number.isFinite(left) && Number.isFinite(top)) {
+          requestAnimationFrame(() => placeAt(left, top));
+        }
+      }
+      send("GET_TIMER_STATE");
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local") return;
+      if (changes.appearancePalette) { palette = changes.appearancePalette.newValue; applyPalette(); }
+      if (changes.floatingTimerMinimized) { minimized = Boolean(changes.floatingTimerMinimized.newValue); render(); }
+      if (changes.floatingTimerDismissed) {
+        dismissedMode = (changes.floatingTimerDismissed.newValue && changes.floatingTimerDismissed.newValue.mode) || null;
+        render();
+      }
+    });
+    schemeQuery.addEventListener("change", applyPalette);
+    chrome.runtime.onMessage.addListener((msg) => {
+      if (msg && msg.action === "TIMER_STATE_UPDATED" && msg.state) {
+        state = msg.state;
+        render();
       }
     });
   } catch (e) {}
+
+  setInterval(() => { if (!document.hidden) tick(); }, 1000);
 })();

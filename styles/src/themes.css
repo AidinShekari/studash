@@ -257,6 +257,13 @@
   --sd-control-height: calc(var(--spacing) * 9);     /* 36px: buttons, inputs, selects */
   --sd-control-height-sm: calc(var(--spacing) * 7.5); /* 30px: small buttons, filters */
 
+  /* Shape + motion (v1.0 look: pill controls, squircle cards, springy ease) */
+  --sd-control-radius: 9999px;               /* buttons, segmented controls, search, pills */
+  --sd-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --sd-blur-card: 28px;                      /* glass cards */
+  --sd-blur-control: 16px;                   /* pills, segmented tracks */
+  --sd-blur-sheet: 40px;                     /* popovers, dialogs */
+
   /* Page-level rhythm (between the dashboard's big blocks) */
   --sd-page-gap: var(--sd-space-8);          /* 32px between top row, VU card, schedule */
   --sd-page-padding-block: var(--sd-space-8);
@@ -277,13 +284,13 @@
   --sd-text-caption: calc(12.5px * var(--sd-scale));   /* descriptions, helper and error text */
   --sd-text-micro: calc(11.5px * var(--sd-scale));     /* chips, counters */
   --sd-text-display: calc(15px * var(--sd-scale));     /* big numerals base, multiplied per use */
-  --sd-weight-title: 800;                              /* Estedad titles (Dastyar-style hierarchy) */
+  --sd-weight-title: 700;                              /* Vazirmatn titles (v1.0 hierarchy) */
   --sd-weight-heading: 700;
   --sd-leading-heading: 1.4;     /* Persian headings need more than Latin 1.2–1.3 */
   --sd-leading-body: 1.75;
 
   /* ---------- Dashboard width (Appearance → size) ---------- */
-  --sd-page-max: 1560px;
+  --sd-page-max: 1420px;         /* v1.0 "normal": centered, 90% wide up to this */
   --sd-col-start: 296px;         /* right column in RTL: calendar (compact) */
   --sd-col-end: 430px;           /* left column in RTL: today's tasks + VU (main focus) */
 }
@@ -293,14 +300,14 @@
 [data-scale="compact"] {
   font-size: 15px;
   --sd-scale: 0.93;
-  --sd-page-max: 1400px;
+  --sd-page-max: 1260px;
   --sd-col-start: 276px;
   --sd-col-end: 390px;
 }
 [data-scale="large"] {
   font-size: 17px;
   --sd-scale: 1.08;
-  --sd-page-max: 1880px;
+  --sd-page-max: 1650px;
   --sd-col-start: 320px;
   --sd-col-end: 500px;
 }
@@ -308,19 +315,59 @@
 [data-density="spacious"] { --spacing: 0.3rem; }  /* 120% */
 
 /* Corner style: drives HeroUI --radius (fields, buttons, cards derive from it) */
-[data-radius="sharp"] { --radius: 0.25rem; --sd-card-radius: 10px; }
-[data-radius="rounded"] { --radius: 0.5rem; --sd-card-radius: 20px; }
-[data-radius="soft"] { --radius: 0.875rem; --sd-card-radius: 26px; }
+[data-radius="sharp"] { --radius: 0.25rem; --sd-card-radius: 10px; --sd-control-radius: calc(var(--radius) * 2); }
+[data-radius="rounded"] { --radius: 0.5rem; --sd-card-radius: 24px; }
+[data-radius="soft"] { --radius: 0.875rem; --sd-card-radius: 28px; }
 
-/* ---------- Card surfaces (Dastyar-inspired: large radius, soft layered shadow) ---------- */
-:root { --sd-card-radius: 20px; }
+/* ---------- Materials (v1.0 "liquid glass", made theme-aware) ----------
+   One set of semantic tokens per mode; components never hard-code rgba(white, …),
+   so light mode, every preset and custom accents all work. */
+:where(:root) { --sd-card-radius: 24px; } /* fallback only; [data-radius] wins */
 .light[data-theme] {
   --sd-card-border: color-mix(in oklab, var(--border) 55%, transparent);
   --sd-card-shadow: 0 1px 2px rgba(20, 24, 40, 0.04), 0 10px 28px -12px rgba(20, 24, 40, 0.14);
   --sd-card-shadow-hover: 0 2px 4px rgba(20, 24, 40, 0.05), 0 16px 36px -14px rgba(20, 24, 40, 0.2);
+
+  --sd-highlight: rgba(255, 255, 255, 0.75);                                /* 1px inner top light */
+  --sd-hairline: color-mix(in oklab, var(--foreground) 8%, transparent);    /* card header/footer rules */
+  --sd-control-fill: color-mix(in oklab, var(--surface) 70%, transparent);  /* secondary pills */
+  --sd-control-fill-hover: var(--surface);
+  --sd-control-edge: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --sd-control-edge-hover: color-mix(in oklab, var(--foreground) 18%, transparent);
+  --sd-control-shadow: 0 1px 2px rgba(20, 24, 40, 0.05), 0 4px 12px -4px rgba(20, 24, 40, 0.1);
+  --sd-segment-track: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --sd-segment-track-shadow: inset 0 1px 2px rgba(20, 24, 40, 0.06);
+  --sd-segment-thumb: var(--surface);
+  --sd-segment-thumb-fg: var(--foreground);
+
+  --sd-glass-fill: color-mix(in oklab, var(--surface) 72%, transparent);
+  --sd-glass-edge: color-mix(in oklab, var(--border) 60%, rgba(255, 255, 255, 0.6));
+  --sd-glass-shadow: 0 18px 40px -16px rgba(20, 24, 40, 0.18), inset 0 1px 1px 0 var(--sd-highlight);
+  --sd-glass-shadow-hover: 0 24px 48px -16px rgba(20, 24, 40, 0.24), inset 0 1px 1px 0 var(--sd-highlight);
+  --sd-sheet-fill: color-mix(in oklab, var(--overlay) 94%, transparent);
+  --sd-aurora: color-mix(in oklab, var(--accent) 62%, transparent);        /* backdrop glow strength */
 }
 .dark[data-theme] {
   --sd-card-border: var(--border);
   --sd-card-shadow: 0 1px 0 0 color-mix(in oklab, var(--foreground) 5%, transparent) inset, 0 10px 30px -14px rgba(0, 0, 0, 0.6);
   --sd-card-shadow-hover: 0 1px 0 0 color-mix(in oklab, var(--foreground) 7%, transparent) inset, 0 16px 40px -16px rgba(0, 0, 0, 0.7);
+
+  --sd-highlight: rgba(255, 255, 255, 0.16);
+  --sd-hairline: rgba(255, 255, 255, 0.07);
+  --sd-control-fill: rgba(255, 255, 255, 0.055);
+  --sd-control-fill-hover: rgba(255, 255, 255, 0.095);
+  --sd-control-edge: rgba(255, 255, 255, 0.11);
+  --sd-control-edge-hover: rgba(255, 255, 255, 0.22);
+  --sd-control-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  --sd-segment-track: rgba(0, 0, 0, 0.28);
+  --sd-segment-track-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+  --sd-segment-thumb: rgba(255, 255, 255, 0.16);
+  --sd-segment-thumb-fg: var(--foreground);
+
+  --sd-glass-fill: color-mix(in oklab, var(--surface) 65%, transparent);
+  --sd-glass-edge: color-mix(in oklab, var(--border) 75%, rgba(255, 255, 255, 0.14));
+  --sd-glass-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.45), inset 0 1px 1px 0 var(--sd-highlight);
+  --sd-glass-shadow-hover: 0 28px 56px -12px rgba(0, 0, 0, 0.55), inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.22);
+  --sd-sheet-fill: color-mix(in oklab, var(--overlay) 92%, transparent);
+  --sd-aurora: var(--accent);
 }

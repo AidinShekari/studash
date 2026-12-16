@@ -321,22 +321,7 @@ b, strong {
 }
 
 /* 4. Notes Modal & Card Redesign (StuDash v1.3.0) */
-.notes-dialog {
-  direction: rtl !important;
-  padding: 0 !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  border-radius: 24px !important;
-  background: color-mix(in srgb, var(--surface) 92%, #0c1020) !important;
-  backdrop-filter: blur(40px) saturate(200%) !important;
-  -webkit-backdrop-filter: blur(40px) saturate(200%) !important;
-  box-shadow:
-    0 32px 72px -12px rgba(0, 0, 0, 0.75),
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.24) !important;
-  overflow: hidden !important;
-  max-width: 760px !important;
-  width: min(760px, 94vw) !important;
-  max-height: 88vh !important;
-}
+/* Surface, size and radius come from the modal system (modal-system.css). */
 
 .notes-container {
   max-width: 100% !important;
@@ -747,27 +732,7 @@ b, strong {
 }
 
 /* Mode 2: Full View / Editor Dialog (#noteFullDialog) */
-.note-full-dialog {
-  width: min(680px, 94vw) !important;
-  max-height: 88vh !important;
-  border-radius: 20px !important;
-  padding: 0 !important;
-  border: 1px solid rgba(255, 255, 255, 0.15) !important;
-  background: color-mix(in srgb, var(--surface) 94%, #0c1020) !important;
-  backdrop-filter: blur(40px) saturate(200%) !important;
-  -webkit-backdrop-filter: blur(40px) saturate(200%) !important;
-  box-shadow: 0 32px 72px -12px rgba(0, 0, 0, 0.85), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2) !important;
-  overflow: hidden !important;
-}
-
-.note-full-container {
-  display: flex !important;
-  flex-direction: column !important;
-  padding: 22px !important;
-  gap: 14px !important;
-  max-height: 88vh !important;
-  box-sizing: border-box !important;
-}
+/* .note-full-dialog: surface and size come from the modal system. */
 
 .note-full-header {
   display: flex !important;
@@ -2299,10 +2264,7 @@ body::before {
 /* 9. iOS Sheet / Popover Glass */
 .notif-dropdown-menu,
 .quick-tools-menu,
-.weather-popover,
-.settings-dialog,
-.pin-dialog,
-.idea-detail-dialog {
+.weather-popover {
   background: color-mix(in srgb, var(--surface) 92%, #0c1020) !important;
   backdrop-filter: blur(40px) saturate(200%) !important;
   -webkit-backdrop-filter: blur(40px) saturate(200%) !important;
@@ -2666,20 +2628,7 @@ body::before {
 .sd-context-item:disabled { opacity: 0.4; cursor: default; }
 .sd-context-ready :is(.class-card, .personal-event-card, .pin-tile, .task-item, .hub-task-item, .hub-link-card, .hub-exam-card, .note-card, .idea-full-card, .idea-step-item, .vu-task-row)[tabindex]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-/* Modal content scrolls independently so pickers can escape the form body. */
-dialog.sd-modal {
-  overflow: visible !important;
-  transform: none !important;
-  filter: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  animation: none !important;
-}
-dialog.sd-modal[open] {
-  display: flex;
-  flex-direction: column;
-  max-block-size: calc(100dvh - 32px);
-}
+/* Dialog frame, surface, motion and sizing live in modal-system.css. */
 .sd-modal .sd-modal__panel { display: contents; }
 .sd-modal .sd-modal__body {
   min-block-size: 0;
@@ -2747,7 +2696,6 @@ body.modal-open :is(.page, .schedule-section) { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
-dialog.sd-modal { position: fixed !important; }
 .sd-modal .sd-modal__footer :is(.button--primary, .button--danger, .button--primary-action) { order: 2; }
 .sd-modal :is(.onboard-actions, .tour-actions, .focus-actions-row,
   .note-form-row, .note-full-actions, .hub-tabs) {
@@ -2758,41 +2706,6 @@ dialog.sd-modal { position: fixed !important; }
 }
 .sd-modal .sd-modal__header { min-inline-size: 0; }
 
-/* Discrete display/overlay transitions keep native close and focus behavior synchronous. */
-dialog.sd-modal {
-  opacity: 0;
-  transform: translateY(12px) scale(0.94, 0.97) !important;
-  transform-origin: var(--sd-morph-origin, 50% 50%);
-  border-radius: 36px !important;
-  transition:
-    opacity 180ms ease,
-    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    display 240ms allow-discrete,
-    overlay 240ms allow-discrete !important;
-}
-dialog.sd-modal[open] {
-  opacity: 1;
-  transform: none !important;
-  border-radius: var(--sd-radius-lg, 24px) !important;
-}
-dialog.sd-modal::backdrop {
-  background: transparent;
-  transition: background-color 200ms ease, display 240ms allow-discrete, overlay 240ms allow-discrete;
-}
-dialog.sd-modal[open]::backdrop { background: var(--backdrop, rgb(0 0 0 / 45%)); }
-@starting-style {
-  dialog.sd-modal[open] {
-    opacity: 0;
-    transform: translateY(12px) scale(0.94, 0.97) !important;
-    border-radius: 36px !important;
-  }
-  dialog.sd-modal[open]::backdrop { background: transparent; }
-}
-@media (prefers-reduced-motion: reduce) {
-  dialog.sd-modal, dialog.sd-modal::backdrop { transition: none !important; }
-  dialog.sd-modal { transform: none !important; }
-}
 .footer-developer,
 .footer-developer:is(:hover, :focus-visible) { color: inherit; text-decoration: none; }
 .footer-contact { white-space: nowrap; }
@@ -3050,32 +2963,8 @@ body { min-inline-size: 0; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#courseHubDialog .course-hub-nav > .hub-tab-btn { font-size: 12px; padding-inline: 8px; gap: 3px; }
 
-/* Give the initial course workspace two sections per navigation row. */
-#courseHubDialog .course-hub-nav {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  padding: 12px 20px;
-  overflow: visible;
-}
-#courseHubDialog .course-hub-nav > .hub-tab-btn {
-  min-inline-size: 0;
-  margin: 0;
-  padding: 10px 8px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  min-block-size: 42px;
-}
-#courseHubDialog .course-hub-nav > .hub-tab-btn[aria-selected="true"] {
-  background: var(--accent-soft);
-  border-color: var(--border);
-  color: var(--accent-soft-foreground);
-}
 .sd-modal .sd-modal__subheader { margin-block-end: 0; }
-.sd-modal .sd-modal__body { padding-block: 20px; }
-#courseHubDialog .sd-modal__body { padding: 20px; gap: 20px; }
 #courseHubDialog .hub-tab-content.active { gap: 18px; }
 .sd-modal :is(.hub-notes-header, .sessions-header, .settings-section-header) {
   margin-block-end: 8px;
@@ -3084,7 +2973,6 @@ body { min-inline-size: 0; }
 .sd-modal :is(.sd-modal__footer, .hub-form-actions) { row-gap: 10px; }
 
 /* The welcome features use the same two-column rhythm. */
-#onboardDialog { --sd-modal-width: 44rem; }
 #onboardDialog .onboard-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3190,3 +3078,629 @@ body { min-inline-size: 0; }
   border-radius: 22%;
   object-fit: contain;
 }
+
+/* ===============================================================
+   StuDash Design Tokens: text and boxes
+   Type scale, text roles and box (card-in-dialog) tokens, plus the small
+   components built on them: .sd-field, .sd-box, .sd-switch, .sd-banner,
+   .sd-stack. Used by every modal and by the online-class features.
+   Loaded before modal-system.css (scripts/build-css.mjs).
+   Docs: docs/design-system.md
+   =============================================================== */
+
+:root {
+  /* Type scale (size / line height). Vazirmatn needs generous leading. */
+  --sd-text-xs: 0.75rem;     --sd-leading-xs: 1.6;   /* 12px: badges, counters */
+  --sd-text-sm: 0.8125rem;   --sd-leading-sm: 1.65;  /* 13px: hints, meta, labels */
+  --sd-text-md: 0.875rem;    --sd-leading-md: 1.75;  /* 14px: body, controls */
+  --sd-text-lg: 1.0625rem;   --sd-leading-lg: 1.5;   /* 17px: modal titles */
+  --sd-text-xl: 1.25rem;     --sd-leading-xl: 1.45;  /* 20px: hero titles */
+
+  --sd-weight-regular: 400;
+  --sd-weight-medium: 500;
+  --sd-weight-semibold: 600;
+  --sd-weight-bold: 700;
+
+  /* Text roles: use these, not raw sizes */
+  --sd-text-modal-title: var(--sd-text-lg);
+  --sd-text-body-size: var(--sd-text-md);
+  --sd-text-label-size: var(--sd-text-sm);
+  --sd-text-meta-size: var(--sd-text-sm);
+  --sd-fg: var(--foreground);
+  --sd-fg-muted: var(--muted);
+
+  /* Boxes: sections inside a dialog or settings page */
+  --sd-box-pad-sm: 10px;
+  --sd-box-pad-md: 14px;
+  --sd-box-pad-lg: 18px;
+  --sd-box-gap: 12px;
+  --sd-box-radius-sm: 10px;
+  --sd-box-radius-md: min(16px, var(--radius-xl, 14px));
+  --sd-box-radius-lg: min(20px, var(--radius-2xl, 16px));
+  --sd-box-surface: color-mix(in oklab, var(--foreground) 3%, transparent);
+  --sd-box-surface-raised: color-mix(in oklab, var(--foreground) 5.5%, var(--surface, transparent));
+  --sd-box-border: color-mix(in oklab, var(--foreground) 9%, transparent);
+
+  /* Tones (banners, switches) */
+  --sd-tone-live: var(--danger, #e5484d);
+  --sd-tone-soon: var(--warning, #f5a524);
+  --sd-tone-success: var(--success, #17c964);
+  --sd-tone-info: var(--accent, #3b82f6);
+
+  /* Control sizes */
+  --sd-switch-w: 38px;
+  --sd-switch-h: 22px;
+}
+
+/* ---------------------------------------------------------------
+   Stack: vertical rhythm inside boxes and dialogs
+   --------------------------------------------------------------- */
+.sd-stack { display: flex; flex-direction: column; gap: var(--sd-box-gap); }
+.sd-row-between { display: flex; align-items: center; justify-content: space-between; gap: var(--sd-box-gap); flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------
+   Box: a bordered section (settings group, dialog section)
+   --------------------------------------------------------------- */
+.sd-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sd-box-gap);
+  padding: var(--sd-box-pad-md);
+  border: 1px solid var(--sd-box-border);
+  border-radius: var(--sd-box-radius-md);
+  background: var(--sd-box-surface);
+  min-inline-size: 0;
+}
+.sd-box + .sd-box { margin-block-start: var(--sd-box-gap); }
+.sd-box__header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sd-box-gap); flex-wrap: wrap; }
+.sd-box__header > div:first-child { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+.sd-box__title { font-size: var(--sd-text-md); font-weight: var(--sd-weight-bold); line-height: var(--sd-leading-md); color: var(--sd-fg); }
+.sd-box__actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------
+   Field: label + control + hint. --row puts the control at the end.
+   --------------------------------------------------------------- */
+.sd-field { display: flex; flex-direction: column; gap: 6px; min-inline-size: 0; margin: 0; }
+.sd-field__label,
+.sd-modal .form-group > span:first-child,
+.sd-modal label.vu-settings-item > span:first-child {
+  font-size: var(--sd-text-label-size);
+  font-weight: var(--sd-weight-semibold);
+  line-height: var(--sd-leading-sm);
+  color: var(--sd-fg);
+}
+.sd-field__hint {
+  font-size: var(--sd-text-meta-size);
+  font-weight: var(--sd-weight-regular);
+  line-height: var(--sd-leading-sm);
+  color: var(--sd-fg-muted);
+}
+.sd-field__text { display: flex; flex-direction: column; gap: 1px; min-inline-size: 0; flex: 1 1 auto; }
+.sd-field--row { flex-direction: row; align-items: center; gap: 12px; cursor: pointer; }
+.sd-field--row + .sd-field--row { padding-block-start: var(--sd-box-gap); border-block-start: 1px solid var(--sd-box-border); }
+.sd-field :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { inline-size: 100%; font-size: var(--sd-text-body-size); }
+
+/* Modal body text follows the scale */
+.sd-modal .sd-modal__body { font-size: var(--sd-text-body-size); line-height: var(--sd-leading-md); }
+
+/* ---------------------------------------------------------------
+   Switch: <input type="checkbox" class="sd-switch" role="switch">
+   --------------------------------------------------------------- */
+.sd-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  inline-size: var(--sd-switch-w);
+  block-size: var(--sd-switch-h);
+  margin: 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--foreground) 16%, transparent);
+  border: 1px solid var(--sd-box-border);
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+.sd-switch::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  inline-size: calc(var(--sd-switch-h) - 6px);
+  block-size: calc(var(--sd-switch-h) - 6px);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
+  transition: transform 160ms ease;
+}
+.sd-switch:checked { background: var(--sd-tone-success); border-color: transparent; }
+/* RTL: "on" moves the knob toward the inline end */
+.sd-switch:checked::after { transform: translateX(calc(var(--sd-switch-w) - var(--sd-switch-h))); }
+[dir="rtl"] .sd-switch:checked::after, :root[dir="rtl"] .sd-switch:checked::after { transform: translateX(calc(-1 * (var(--sd-switch-w) - var(--sd-switch-h)))); }
+.sd-switch:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+.sd-switch:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ---------------------------------------------------------------
+   Banner: status strip (live class, test results). Tones: live, soon,
+   success, warning, danger, info. --compact for inline feedback.
+   --------------------------------------------------------------- */
+.sd-banner {
+  --sd-banner-tone: var(--sd-tone-info);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: var(--sd-box-pad-md) var(--sd-box-pad-lg);
+  border-radius: var(--sd-box-radius-md);
+  border: 1px solid color-mix(in oklab, var(--sd-banner-tone) 38%, transparent);
+  background: color-mix(in oklab, var(--sd-banner-accent, var(--sd-banner-tone)) 11%, var(--surface, transparent));
+  color: var(--sd-fg);
+  font-size: var(--sd-text-md);
+  line-height: var(--sd-leading-md);
+}
+.sd-banner--live { --sd-banner-tone: var(--sd-tone-live); }
+.sd-banner--soon, .sd-banner--warning { --sd-banner-tone: var(--sd-tone-soon); }
+.sd-banner--success { --sd-banner-tone: var(--sd-tone-success); }
+.sd-banner--danger { --sd-banner-tone: var(--sd-tone-live); }
+.sd-banner--compact { padding: var(--sd-box-pad-sm) var(--sd-box-pad-md); margin-block: 8px; justify-content: space-between; }
+.sd-banner__pulse {
+  flex: none;
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 50%;
+  background: var(--sd-banner-tone);
+  box-shadow: 0 0 0 0 color-mix(in oklab, var(--sd-banner-tone) 60%, transparent);
+  animation: sdBannerPulse 1.8s ease-out infinite;
+}
+@keyframes sdBannerPulse {
+  70% { box-shadow: 0 0 0 9px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.sd-banner__body { display: flex; flex-direction: column; gap: 2px; flex: 1 1 16rem; min-inline-size: 0; }
+.sd-banner__title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-weight: var(--sd-weight-bold); }
+.sd-banner__meta { margin: 0; font-size: var(--sd-text-meta-size); line-height: var(--sd-leading-sm); color: var(--sd-fg-muted); }
+.sd-banner--compact .sd-banner__meta { color: var(--sd-fg); }
+.sd-banner__actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.sd-banner__cta { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap; }
+.sd-banner--live .sd-banner__cta { background: var(--sd-tone-live) !important; border-color: transparent !important; color: #fff !important; }
+.sd-banner__close { inline-size: 28px !important; block-size: 28px !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-banner__pulse { animation: none; }
+  .sd-switch, .sd-switch::after { transition: none; }
+}
+
+/* ---------------------------------------------------------------
+   Emoji (SDUI.emoji / emojify): Apple-style images on non-Apple OSes.
+   The character stays in the DOM (copy, textContent, screen readers);
+   it is painted transparent over the image.
+   --------------------------------------------------------------- */
+:root { --sd-emoji-size: 1.15em; }
+.sd-emoji {
+  display: inline-block;
+  inline-size: var(--sd-emoji-size);
+  block-size: var(--sd-emoji-size);
+  line-height: var(--sd-emoji-size);
+  vertical-align: -0.2em;
+  overflow: hidden;
+  text-align: center;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-style: normal;
+}
+.sd-emoji:not(.sd-emoji--native) {
+  color: transparent;
+  background: var(--sd-emoji-src) center / contain no-repeat;
+  user-select: text;
+}
+.sd-emoji:not(.sd-emoji--native)::selection { color: transparent; }
+
+/* ===============================================================
+   StuDash Modal System
+   One frame, one set of tokens and one motion for every <dialog>,
+   confirm box and dropdown popover. Loaded last in the CSS bundle
+   (scripts/build-css.mjs), so it wins over v1.3-base / v1.3-fixes.
+   Docs: docs/design-system.md
+   =============================================================== */
+
+:root {
+  /* Shape: modals share the card radius so they read as the same family. */
+  --sd-modal-radius: min(28px, var(--radius-3xl, 24px));
+  --sd-popover-radius: min(20px, var(--radius-2xl, 16px));
+  --sd-control-radius-sm: min(12px, calc(var(--radius, 0.5rem) * 1.5));
+
+  /* Surface */
+  --sd-modal-surface: var(--overlay, var(--surface));
+  --sd-modal-fg: var(--overlay-foreground, var(--foreground));
+  --sd-modal-muted: var(--muted);
+  --sd-modal-border: var(--border);
+  --sd-modal-divider: var(--separator, var(--border));
+  --sd-modal-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 24px 56px -16px rgb(0 0 0 / 38%);
+  --sd-modal-backdrop: rgb(10 12 24 / 48%);
+
+  /* Rhythm */
+  --sd-modal-pad: 24px;
+  --sd-modal-gap: 16px;
+  --sd-modal-head-gap: 4px;
+  --sd-modal-close-size: 32px;
+
+  /* Widths */
+  --sd-modal-w-sm: 26rem;
+  --sd-modal-w-md: 32rem;
+  --sd-modal-w-lg: 38rem;
+  --sd-modal-w-xl: 44rem;
+  --sd-modal-w-2xl: 52rem;
+
+  /* Layers (dialogs use the browser top layer; these are for in-page overlays) */
+  --sd-z-popover: 1000;
+  --sd-z-menu: 1100;
+  --sd-z-toast: 1200;
+
+  /* Motion */
+  --sd-modal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --sd-modal-in: 220ms;
+  --sd-modal-out: 160ms;
+}
+:root.dark, :root[data-theme="dark"] {
+  --sd-modal-shadow: 0 0 0 1px rgb(255 255 255 / 4%), 0 28px 64px -18px rgb(0 0 0 / 70%);
+  --sd-modal-backdrop: rgb(0 0 0 / 58%);
+}
+@media (max-width: 520px), (max-height: 560px) {
+  :root { --sd-modal-pad: 16px; --sd-modal-gap: 12px; }
+}
+
+/* ---------------------------------------------------------------
+   Frame
+   --------------------------------------------------------------- */
+dialog.sd-modal {
+  position: fixed !important;
+  inline-size: min(100% - 32px, var(--sd-modal-width, var(--sd-modal-w-xl))) !important;
+  max-inline-size: none !important;
+  max-block-size: calc(100dvh - 32px) !important;
+  margin: auto;
+  padding: 0 !important;
+  color: var(--sd-modal-fg);
+  background: var(--sd-modal-surface) !important;
+  border: 1px solid var(--sd-modal-border) !important;
+  border-radius: var(--sd-modal-radius) !important;
+  box-shadow: var(--sd-modal-shadow) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+  /* Pickers render in a fixed overlay inside the dialog: never clip them. */
+  overflow: visible !important;
+  direction: rtl;
+  text-align: start;
+  animation: none !important;
+
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
+  transform-origin: var(--sd-morph-origin, 50% 40%);
+  transition:
+    opacity var(--sd-modal-out) ease,
+    transform var(--sd-modal-out) ease,
+    display var(--sd-modal-out) allow-discrete,
+    overlay var(--sd-modal-out) allow-discrete;
+}
+dialog.sd-modal[open] {
+  display: flex;
+  flex-direction: column;
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--sd-modal-in) ease,
+    transform var(--sd-modal-in) var(--sd-modal-ease),
+    display var(--sd-modal-in) allow-discrete,
+    overlay var(--sd-modal-in) allow-discrete;
+}
+@starting-style {
+  dialog.sd-modal[open] { opacity: 0; transform: translateY(10px) scale(0.98); }
+}
+
+dialog.sd-modal::backdrop {
+  background: transparent;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: background-color var(--sd-modal-out) ease, display var(--sd-modal-out) allow-discrete, overlay var(--sd-modal-out) allow-discrete;
+}
+dialog.sd-modal[open]::backdrop { background: var(--sd-modal-backdrop); }
+@starting-style {
+  dialog.sd-modal[open]::backdrop { background: transparent; }
+}
+
+/* Sizes */
+dialog.sd-modal--sm  { --sd-modal-width: var(--sd-modal-w-sm); }
+dialog.sd-modal--md  { --sd-modal-width: var(--sd-modal-w-md); }
+dialog.sd-modal--lg  { --sd-modal-width: var(--sd-modal-w-lg); }
+dialog.sd-modal--xl  { --sd-modal-width: var(--sd-modal-w-xl); }
+dialog.sd-modal--2xl { --sd-modal-width: var(--sd-modal-w-2xl); }
+
+/* Wrapper elements are layout-neutral: header / body / footer are the real rows. */
+.sd-modal .sd-modal__panel {
+  display: contents !important;
+  padding: 0 !important;
+  max-height: none !important;
+}
+
+/* ---------------------------------------------------------------
+   Header
+   --------------------------------------------------------------- */
+.sd-modal .sd-modal__header {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sd-modal-head-gap) 12px;
+  flex: none;
+  margin: 0;
+  padding: var(--sd-modal-pad) var(--sd-modal-pad) 16px;
+  padding-inline-end: calc(var(--sd-modal-pad) + var(--sd-modal-close-size) + 8px);
+  border-block-end: 1px solid var(--sd-modal-divider);
+  background: none;
+  min-inline-size: 0;
+  text-align: start;
+}
+.sd-modal .sd-modal__header .modal__heading,
+.sd-modal .sd-modal__header :is(h1, h2, h3) {
+  margin: 0;
+  font-size: var(--sd-text-modal-title, 17px);
+  font-weight: var(--sd-weight-bold);
+  line-height: var(--sd-leading-lg);
+  color: var(--sd-modal-fg);
+  letter-spacing: 0;
+}
+.sd-modal .sd-modal__header :is(h1, h2, h3):focus { outline: none; }
+.sd-modal .sd-modal__header :is(p, .dialog-subtitle, .muted) {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--sd-text-meta-size);
+  line-height: var(--sd-leading-sm);
+  color: var(--sd-modal-muted);
+}
+
+/* Close: one icon button, always at the inline-end corner */
+.sd-modal .modal__close-trigger,
+.sd-modal .sd-modal__header .dialog-close-btn {
+  position: absolute !important;
+  inset-block-start: calc(var(--sd-modal-pad) - 4px) !important;
+  inset-inline-end: calc(var(--sd-modal-pad) - 6px) !important;
+  inset-inline-start: auto !important;
+  inline-size: var(--sd-modal-close-size) !important;
+  block-size: var(--sd-modal-close-size) !important;
+  min-inline-size: 0 !important;
+  padding: 0 !important;
+  display: inline-grid !important;
+  place-items: center;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: var(--sd-modal-muted) !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.sd-modal .modal__close-trigger svg { inline-size: 18px; block-size: 18px; }
+.sd-modal .modal__close-trigger:hover {
+  background: color-mix(in oklab, var(--sd-modal-fg) 8%, transparent) !important;
+  color: var(--sd-modal-fg) !important;
+}
+.sd-modal .modal__close-trigger:focus-visible {
+  outline: 2px solid var(--focus, var(--accent));
+  outline-offset: 2px;
+}
+
+/* Header extras that sit next to the close button (course hub "edit") */
+.sd-modal .course-hub-header-actions {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------------------------------------------------------------
+   Subheader (tabs) · Body · Footer
+   --------------------------------------------------------------- */
+.sd-modal .sd-modal__subheader {
+  flex: none;
+  margin: 0 !important;
+  padding: 10px var(--sd-modal-pad) !important;
+  border-block-end: 1px solid var(--sd-modal-divider);
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sd-modal .sd-modal__subheader::-webkit-scrollbar { display: none; }
+
+.sd-modal .sd-modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sd-modal-gap);
+  flex: 1 1 auto;
+  min-block-size: 0;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 20px var(--sd-modal-pad) var(--sd-modal-pad) !important;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  color: var(--sd-modal-fg);
+}
+
+.sd-modal .sd-modal__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: none;
+  margin: 0 !important;
+  padding: 14px var(--sd-modal-pad) !important;
+  border-block-start: 1px solid var(--sd-modal-divider);
+  background: color-mix(in oklab, var(--sd-modal-fg) 2.5%, var(--sd-modal-surface));
+  border-end-start-radius: var(--sd-modal-radius);
+  border-end-end-radius: var(--sd-modal-radius);
+}
+.sd-modal .sd-modal__footer > * { margin: 0; }
+/* Reading order in RTL: the primary action sits at the inline end. */
+.sd-modal .sd-modal__footer :is(.button--primary, .button--danger, .button--primary-action, .primary-btn, [type="submit"]) { order: 2; }
+
+/* ---------------------------------------------------------------
+   Variants
+   --------------------------------------------------------------- */
+/* Form: compact, fixed-width fields with a footer */
+.sd-modal--form .sd-modal__body { gap: 14px; }
+
+/* Hero: welcome / tour, centred intro, no close button */
+.sd-modal--hero .sd-modal__header {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding-inline: var(--sd-modal-pad);
+  padding-block: calc(var(--sd-modal-pad) + 4px) 16px;
+}
+.sd-modal--hero .sd-modal__header :is(h1, h2, h3) { font-size: var(--sd-text-xl); line-height: var(--sd-leading-xl); }
+.sd-modal--hero .sd-modal__header :is(p, .muted) { text-align: center; }
+
+/* Workspace: tall, scrolling content (settings, notes, course hub, timer) */
+dialog.sd-modal--workspace[open] { block-size: min(760px, calc(100dvh - 32px)); }
+dialog.sd-modal--workspace.sd-modal--fit[open] { block-size: fit-content; }
+
+/* Grid: app launchers */
+.sd-modal--grid .sd-modal__body { padding-block: 16px var(--sd-modal-pad) !important; }
+
+/* Editor: the title input is the heading */
+.sd-modal--editor .note-full-container {
+  display: contents !important;
+  padding: 0 !important;
+}
+.sd-modal--editor .note-full-header { padding-block-end: 12px !important; }
+.sd-modal--editor .note-full-title { flex: 1 1 auto; min-inline-size: 0; font-size: var(--sd-text-modal-title, 17px); font-weight: 700; }
+
+/* Confirm (SDUI.choose / SDUI.alert) */
+.sd-choice .sd-modal__header { border-block-end: 0; padding-block-end: 4px; }
+.sd-choice .sd-modal__body { padding-block: 4px 20px !important; gap: 12px; }
+.sd-choice__message { margin: 0; color: var(--sd-modal-muted); font-size: var(--sd-text-md); line-height: var(--sd-leading-md); white-space: pre-line; }
+.sd-choice__check { display: flex; align-items: center; gap: 8px; font-size: var(--sd-text-sm); cursor: pointer; }
+.sd-choice .sd-modal__footer { border-block-start: 0; background: none; padding-block-start: 0 !important; }
+.sd-choice--danger .modal__heading { color: var(--danger); }
+
+/* ---------------------------------------------------------------
+   Small screens: dialogs become bottom sheets
+   --------------------------------------------------------------- */
+@media (max-width: 640px) {
+  dialog.sd-modal {
+    inline-size: 100% !important;
+    max-block-size: calc(100dvh - 24px) !important;
+    margin: auto 0 0 !important;
+    border-end-start-radius: 0 !important;
+    border-end-end-radius: 0 !important;
+    border-block-end: 0 !important;
+    transform: translateY(24px);
+  }
+  dialog.sd-modal[open] { transform: none; }
+  @starting-style {
+    dialog.sd-modal[open] { transform: translateY(24px); }
+  }
+  dialog.sd-modal--workspace[open] { block-size: calc(100dvh - 24px); }
+  .sd-modal .sd-modal__footer { border-radius: 0; padding-block-end: max(14px, env(safe-area-inset-bottom)) !important; }
+  .sd-modal .sd-modal__footer > :is(button, .button) { flex: 1 1 auto; justify-content: center; }
+}
+
+/* Study timer: ring + controls side by side, stacked on narrow screens */
+#focusModal .focus-input-row { flex-wrap: wrap; }
+#focusModal .focus-input-row > * { flex: 1 1 160px; min-inline-size: 0; }
+@media (max-width: 640px) {
+  #focusModal .focus-main-content { flex-direction: column; align-items: stretch; }
+  #focusModal .focus-details-wrap { inline-size: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.sd-modal, dialog.sd-modal[open], dialog.sd-modal::backdrop { transition: none !important; transform: none !important; }
+}
+
+/* ---------------------------------------------------------------
+   Popovers: notifications, quick tools, weather, updates
+   Same surface family as dialogs; positioning stays per component.
+   --------------------------------------------------------------- */
+:is(.notif-dropdown-menu, .quick-tools-menu, .weather-popover, .updates-control .updates-section, .sd-popover) {
+  background: var(--sd-modal-surface) !important;
+  color: var(--sd-modal-fg) !important;
+  border: 1px solid var(--sd-modal-border) !important;
+  border-radius: var(--sd-popover-radius) !important;
+  box-shadow: var(--sd-modal-shadow) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  z-index: var(--sd-z-popover) !important;
+}
+:is(.quick-tools-menu, .tools-dropdown-menu, .sd-menu, .popover, [role="menu"]) { z-index: var(--sd-z-menu) !important; }
+.sd-context-menu { z-index: var(--sd-z-menu) !important; }
+.sd-popover[hidden] { display: none !important; }
+
+/* ===============================================================
+   Online classes (from StuDash Online Edition), on the design tokens:
+   live-class banners, schedule join pill, hub join button,
+   notification badge and the per-course list in Settings → Notifications.
+   =============================================================== */
+
+.live-class-banner,
+.schedule-live-class-banner { inline-size: 100%; margin-block-end: 12px; }
+.live-class-banner[hidden],
+.schedule-live-class-banner[hidden] { display: none; }
+
+/* Schedule card: join pill + "starting soon" ring */
+.class-online-join-btn {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: var(--sd-text-xs);
+  font-weight: var(--sd-weight-bold);
+  line-height: var(--sd-leading-xs);
+  white-space: nowrap;
+  text-decoration: none;
+  color: var(--sd-tone-info);
+  background: color-mix(in oklab, var(--sd-tone-info) 14%, transparent);
+  border: 1px solid color-mix(in oklab, var(--sd-tone-info) 32%, transparent);
+  transition: background-color 150ms ease;
+}
+.class-online-join-btn:hover { background: color-mix(in oklab, var(--sd-tone-info) 24%, transparent); }
+.class-online-join-btn.is-live-join {
+  color: #fff;
+  background: var(--sd-tone-live);
+  border-color: transparent;
+}
+.class-card.is-starting-soon { box-shadow: 0 0 0 2px var(--sd-tone-soon); }
+
+/* Course hub header */
+.hub-join-online-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--sd-text-sm);
+  font-weight: var(--sd-weight-bold);
+  white-space: nowrap;
+  text-decoration: none;
+}
+.hub-join-online-btn[hidden] { display: none; }
+
+/* Notification center */
+.notif-item-join-badge {
+  color: var(--sd-tone-live) !important;
+  background: color-mix(in oklab, var(--sd-tone-live) 14%, transparent) !important;
+  border-color: color-mix(in oklab, var(--sd-tone-live) 32%, transparent) !important;
+  font-weight: var(--sd-weight-bold);
+}
+
+/* Settings → Notifications: per-course list */
+.course-notif-list { display: flex; flex-direction: column; max-block-size: 22rem; overflow-y: auto; }
+.course-notif-list.is-master-off { opacity: 0.55; }
+.course-notif-item { padding-block: 10px; }
+.course-notif-item:first-child { padding-block-start: 0; }
+.course-notif-item.is-muted .sd-field__label { color: var(--sd-fg-muted); }
+.course-notif-item .sd-field__label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.course-notif-dot { flex: none; inline-size: 10px; block-size: 10px; border-radius: 50%; }
+#notificationsSettingsSection select { inline-size: 100%; }

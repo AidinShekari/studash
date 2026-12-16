@@ -1,17 +1,4 @@
-/* Modal content scrolls independently so pickers can escape the form body. */
-dialog.sd-modal {
-  overflow: visible !important;
-  transform: none !important;
-  filter: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  animation: none !important;
-}
-dialog.sd-modal[open] {
-  display: flex;
-  flex-direction: column;
-  max-block-size: calc(100dvh - 32px);
-}
+/* Dialog frame, surface, motion and sizing live in modal-system.css. */
 .sd-modal .sd-modal__panel { display: contents; }
 .sd-modal .sd-modal__body {
   min-block-size: 0;
@@ -79,7 +66,6 @@ body.modal-open :is(.page, .schedule-section) { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
-dialog.sd-modal { position: fixed !important; }
 .sd-modal .sd-modal__footer :is(.button--primary, .button--danger, .button--primary-action) { order: 2; }
 .sd-modal :is(.onboard-actions, .tour-actions, .focus-actions-row,
   .note-form-row, .note-full-actions, .hub-tabs) {
@@ -90,41 +76,6 @@ dialog.sd-modal { position: fixed !important; }
 }
 .sd-modal .sd-modal__header { min-inline-size: 0; }
 
-/* Discrete display/overlay transitions keep native close and focus behavior synchronous. */
-dialog.sd-modal {
-  opacity: 0;
-  transform: translateY(12px) scale(0.94, 0.97) !important;
-  transform-origin: var(--sd-morph-origin, 50% 50%);
-  border-radius: 36px !important;
-  transition:
-    opacity 180ms ease,
-    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    display 240ms allow-discrete,
-    overlay 240ms allow-discrete !important;
-}
-dialog.sd-modal[open] {
-  opacity: 1;
-  transform: none !important;
-  border-radius: var(--sd-radius-lg, 24px) !important;
-}
-dialog.sd-modal::backdrop {
-  background: transparent;
-  transition: background-color 200ms ease, display 240ms allow-discrete, overlay 240ms allow-discrete;
-}
-dialog.sd-modal[open]::backdrop { background: var(--backdrop, rgb(0 0 0 / 45%)); }
-@starting-style {
-  dialog.sd-modal[open] {
-    opacity: 0;
-    transform: translateY(12px) scale(0.94, 0.97) !important;
-    border-radius: 36px !important;
-  }
-  dialog.sd-modal[open]::backdrop { background: transparent; }
-}
-@media (prefers-reduced-motion: reduce) {
-  dialog.sd-modal, dialog.sd-modal::backdrop { transition: none !important; }
-  dialog.sd-modal { transform: none !important; }
-}
 .footer-developer,
 .footer-developer:is(:hover, :focus-visible) { color: inherit; text-decoration: none; }
 .footer-contact { white-space: nowrap; }
@@ -382,32 +333,8 @@ body { min-inline-size: 0; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#courseHubDialog .course-hub-nav > .hub-tab-btn { font-size: 12px; padding-inline: 8px; gap: 3px; }
 
-/* Give the initial course workspace two sections per navigation row. */
-#courseHubDialog .course-hub-nav {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  padding: 12px 20px;
-  overflow: visible;
-}
-#courseHubDialog .course-hub-nav > .hub-tab-btn {
-  min-inline-size: 0;
-  margin: 0;
-  padding: 10px 8px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  min-block-size: 42px;
-}
-#courseHubDialog .course-hub-nav > .hub-tab-btn[aria-selected="true"] {
-  background: var(--accent-soft);
-  border-color: var(--border);
-  color: var(--accent-soft-foreground);
-}
 .sd-modal .sd-modal__subheader { margin-block-end: 0; }
-.sd-modal .sd-modal__body { padding-block: 20px; }
-#courseHubDialog .sd-modal__body { padding: 20px; gap: 20px; }
 #courseHubDialog .hub-tab-content.active { gap: 18px; }
 .sd-modal :is(.hub-notes-header, .sessions-header, .settings-section-header) {
   margin-block-end: 8px;
@@ -416,7 +343,6 @@ body { min-inline-size: 0; }
 .sd-modal :is(.sd-modal__footer, .hub-form-actions) { row-gap: 10px; }
 
 /* The welcome features use the same two-column rhythm. */
-#onboardDialog { --sd-modal-width: 44rem; }
 #onboardDialog .onboard-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

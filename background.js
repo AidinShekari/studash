@@ -282,13 +282,27 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 // ---------------------------------------------------------------
 // Runtime Messages
 // ---------------------------------------------------------------
+const TIMER_ACTIONS = new Set([
+  "GET_TIMER_STATE",
+  "START_TIMER",
+  "PAUSE_TIMER",
+  "RESUME_TIMER",
+  "RESET_TIMER",
+  "SET_PRESET",
+  "SWITCH_MODE",
+  "TOGGLE_FLOATING_WIDGET",
+  "SET_SUBJECT",
+]);
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.action === "GET_STUDASH_UPDATES") {
     if (!sender.url?.startsWith(chrome.runtime.getURL(""))) return false;
     StudashUpdates.get(message.force === true).then(sendResponse, () => sendResponse({ items: [], stale: true }));
     return true;
   }
-  if (message && (message.target === "offscreen" || String(message.action || "").startsWith("VU_"))) return false;
+  // Only timer messages may claim a response here; everything else belongs to the
+  // integration listener below (two listeners answering the same message race).
+  if (!message || message.target === "offscreen" || !TIMER_ACTIONS.has(message.action)) return false;
   (async () => {
     let state = await getTimerState();
 
@@ -523,11 +537,39 @@ async function ensureVuOffscreen() {
     await chrome.offscreen.createDocument({
       url: VU_OFFSCREEN_URL,
       reasons: ["DOM_PARSER"],
-      justification: "Parse VU (Moodle) pages to read assignments and deadlines.",
+      justification: "Parse university assignment and gradebook pages.",
     });
   } catch (e) {
     if (!String(e.message || "").includes("single offscreen")) throw e;
   }
+}
+
+// VU and Pooya syncs share one offscreen document. Each sync holds a reference and
+// the document closes only when the last one finishes (closing it mid-request kills
+// the other sync's fetches).
+let offscreenUsers = 0;
+async function withOffscreen(task) {
+  offscreenUsers++;
+  try {
+    await ensureVuOffscreen();
+    return await task();
+  } finally {
+    offscreenUsers--;
+    if (offscreenUsers === 0) {
+      try { await chrome.offscreen.closeDocument(); } catch (e) {}
+    }
+  }
+}
+
+let vuActivityTimer = null;
+let vuActivityLast = 0;
+function queueVuActivitySync() {
+  clearTimeout(vuActivityTimer);
+  const wait = Math.max(4000, 45000 - (Date.now() - vuActivityLast));
+  vuActivityTimer = setTimeout(() => {
+    vuActivityLast = Date.now();
+    runVuSync(true);
+  }, wait);
 }
 
 async function runVuSync(force = false) {
@@ -537,15 +579,14 @@ async function runVuSync(force = false) {
 
   vuSyncPromise = (async () => {
     try {
-      await ensureVuOffscreen();
-      const res = await chrome.runtime.sendMessage({ target: "offscreen", action: "VU_SYNC_OFFSCREEN", force });
+      const res = await withOffscreen(() =>
+        chrome.runtime.sendMessage({ target: "offscreen", action: "VU_SYNC_OFFSCREEN", force }));
       const result = res || { ok: false, error: "پاسخی از همگام‌ساز دریافت نشد." };
       await chrome.storage.local.set({ vuLastSyncResult: { ...result, at: Date.now() } });
       return result;
     } catch (e) {
       return { ok: false, error: e.message };
     } finally {
-      try { await chrome.offscreen.closeDocument(); } catch (e) {}
       vuSyncPromise = null;
     }
   })();
@@ -607,6 +648,9 @@ async function processVuNotifications(newData, oldData) {
   const settings = await getVuSettings();
   if (!settings.notifications) return;
 
+  const { scheduleClasses } = await chrome.storage.local.get("scheduleClasses");
+  const isItemCourseAllowed = (courseName) => isCourseNotifyEnabled(scheduleClasses, courseName);
+
   const now = Date.now();
   const { vuNotified = {} } = await chrome.storage.local.get("vuNotified");
   const kindLabel = (it) => (it.type === "quiz" ? "آزمون" : "تکلیف");
@@ -616,6 +660,7 @@ async function processVuNotifications(newData, oldData) {
     const oldIds = new Set(oldData.items.map((it) => it.id));
     const fresh = newData.items.filter(
       (it) => !oldIds.has(it.id) && !it.submitted && (!it.due || it.due > now) && !vuNotified[`${it.id}:new`]
+        && isItemCourseAllowed(it.courseName)
     );
     if (fresh.length > 3) {
       showVuNotification("vu|dashboard", "تکالیف جدید در VU", `${faNum(fresh.length)} تکلیف/آزمون جدید اضافه شد.`);
@@ -630,6 +675,7 @@ async function processVuNotifications(newData, oldData) {
   // 2) Deadline reminders: 24h and 3h before due.
   for (const it of newData.items) {
     if (it.submitted || !it.due || it.due <= now) continue;
+    if (!isItemCourseAllowed(it.courseName)) continue;
     const left = it.due - now;
     const k3 = `${it.id}:3`;
     const k24 = `${it.id}:24`;
@@ -671,6 +717,8 @@ async function scheduleFoodReminderAlarm() {
 }
 
 async function checkWeeklyFoodReminder() {
+  const { foodReminderNotifyEnabled } = await chrome.storage.local.get("foodReminderNotifyEnabled");
+  if (foodReminderNotifyEnabled === false) return;
   const now = new Date();
   // 4 is Thursday (پنجشنبه) in JavaScript Date.getDay() (0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat)
   if (now.getDay() !== 4) return;
@@ -765,71 +813,351 @@ async function checkWeatherAdvisorNotifications() {
 // ===============================================================
 // Pooya Grade Scraped Handler (ثبت نمرات پویا)
 // ===============================================================
-async function handlePooyaGradesScraped(items) {
-  if (!Array.isArray(items) || items.length === 0) return;
-  const { pooyaGradesCache } = await chrome.storage.local.get("pooyaGradesCache");
-  const cache = pooyaGradesCache || null;
+const POOYA_GRADE_ALARM = "studashPooyaGradeAlarm";
+const POOYA_GRADEBOOK_URL = "https://pooya.um.ac.ir/educ/stu_portal/GradeItems.php";
+let pooyaGradeQueue = Promise.resolve();
 
-  // First run ever: seed cache with current grades without spamming
-  if (!cache) {
-    const initialCache = {};
-    items.forEach((item) => {
-      initialCache[item.id] = { grade: item.grade, updatedAt: Date.now() };
-    });
-    await chrome.storage.local.set({ pooyaGradesCache: initialCache });
-    return;
+function queuePooyaGradeCheck(check) {
+  const result = pooyaGradeQueue.then(check);
+  pooyaGradeQueue = result.catch(() => {});
+  return result;
+}
+
+async function schedulePooyaGradeAlarm() {
+  const { pooyaCredentials } = await chrome.storage.local.get("pooyaCredentials");
+  if (!pooyaCredentials) {
+    await chrome.alarms.clear(POOYA_GRADE_ALARM);
+  } else if (!await chrome.alarms.get(POOYA_GRADE_ALARM)) {
+    await chrome.alarms.create(POOYA_GRADE_ALARM, { delayInMinutes: 1, periodInMinutes: 30 });
   }
+}
 
+async function syncPooyaGradebook() {
+  return queuePooyaGradeCheck(async () => {
+    const { pooyaCredentials } = await chrome.storage.local.get("pooyaCredentials");
+    if (!pooyaCredentials) return;
+    const result = await withOffscreen(() => chrome.runtime.sendMessage({ target: "offscreen", action: "POOYA_GRADES_OFFSCREEN" }));
+    const current = (await chrome.storage.local.get("pooyaCredentials")).pooyaCredentials;
+    if (result?.ok && current?.connectedAt === pooyaCredentials.connectedAt) {
+      await handlePooyaGradesScraped(result.items);
+    }
+  });
+}
+
+let pooyaAbsenceSync = null;
+
+function syncPooyaAbsences() {
+  if (pooyaAbsenceSync) return pooyaAbsenceSync;
+  pooyaAbsenceSync = (async () => {
+    const { pooyaCredentials } = await chrome.storage.local.get("pooyaCredentials");
+    if (!pooyaCredentials) return { ok: false };
+    const result = await withOffscreen(() => chrome.runtime.sendMessage({ target: "offscreen", action: "POOYA_ABSENCES_OFFSCREEN" }));
+    const current = (await chrome.storage.local.get("pooyaCredentials")).pooyaCredentials;
+    if (!result?.ok || !result.items?.length || !current || current.connectedAt !== pooyaCredentials.connectedAt) {
+      return { ok: false };
+    }
+    await chrome.storage.local.set({ pooyaAbsenceReport: result.items });
+    return { ok: true };
+  })().finally(() => { pooyaAbsenceSync = null; });
+  return pooyaAbsenceSync;
+}
+
+async function handlePooyaGradesScraped(items) {
+  if (!Array.isArray(items) || !items.length) return;
+  const { pooyaGradesCache: cache, pooyaGradeNotifyEnabled, scheduleClasses } =
+    await chrome.storage.local.get(["pooyaGradesCache", "pooyaGradeNotifyEnabled", "scheduleClasses"]);
   const updatedCache = { ...cache };
   for (const item of items) {
-    if (!item.hasGrade) continue;
-
-    const prev = cache[item.id];
-    const isNew = !prev || (prev.grade === null && item.grade !== null);
-    const isUpdated = prev && prev.grade !== null && prev.grade !== item.grade;
-
-    if (isNew || isUpdated) {
-      updatedCache[item.id] = { grade: item.grade, updatedAt: Date.now() };
-
-      const gradeTitle = isUpdated ? `تغییر نمره: ${item.course}` : `ثبت نمره جدید: ${item.course}`;
-      const gradeMsg = `${item.title}${item.category ? ` (${item.category})` : ""} • نمره: ${item.grade}${item.maxGrade ? ` از ${item.maxGrade}` : ""}`;
-
-      if (typeof StudashNotifications !== "undefined") {
-        await StudashNotifications.add({
-          id: `grade_${item.id}_${item.grade}`,
-          type: "grade",
-          title: gradeTitle,
-          message: gradeMsg,
-          icon: "🎓",
-          url: "https://pooya.um.ac.ir/educ/stu_portal/GradeItems.php",
-          meta: {
-            course: item.course,
-            instructor: item.instructor,
-            title: item.title,
-            category: item.category,
-            grade: item.grade,
-            maxGrade: item.maxGrade,
-          },
-          timestamp: Date.now(),
-        });
-      }
+    if (typeof item?.id !== "string" || !item.id || typeof item.title !== "string") continue;
+    const previous = Object.hasOwn(updatedCache, item.id) ? updatedCache[item.id] : null;
+    const grade = typeof item.grade === "string" && /^\d+(?:\.\d+)?$/.test(item.grade) ? String(Number(item.grade)) : null;
+    const oldGrade = previous?.grade == null ? null : String(Number(previous.grade));
+    const feedback = typeof item.feedback === "string" ? item.feedback : previous?.feedback;
+    const gradeChanged = grade !== null && grade !== oldGrade;
+    const feedbackChanged = Boolean(feedback) && feedback !== previous?.feedback
+      && (!previous || Object.hasOwn(previous, "feedback"));
+    const alertsOn = pooyaGradeNotifyEnabled !== false && isCourseNotifyEnabled(scheduleClasses, item.course);
+    if (cache && alertsOn && (!previous || gradeChanged || feedbackChanged)) {
+      const title = gradeChanged ? (oldGrade === null ? "ثبت نمره جدید" : "تغییر نمره") : (feedbackChanged ? "بازخورد جدید" : "مورد جدید در دفتر نمره");
+      const details = [item.title];
+      if (gradeChanged) details.push(`نمره: ${grade}${item.maxGrade ? ` از ${item.maxGrade}` : ""}`);
+      if (feedbackChanged) details.push(`بازخورد: ${feedback.slice(0, 200)}`);
+      await StudashNotifications.add({
+        id: `grade_${item.id}_${previous?.updatedAt ?? "new"}_${grade ?? "feedback"}`,
+        type: "grade",
+        title: `${title}: ${item.course}`,
+        message: details.join(" · "),
+        url: POOYA_GRADEBOOK_URL,
+        meta: { course: item.course, title: item.title, grade, maxGrade: item.maxGrade },
+      });
+    }
+    if (!previous || oldGrade !== grade || previous.feedback !== feedback) {
+      Object.defineProperty(updatedCache, item.id, {
+        value: { grade, ...(feedback !== undefined ? { feedback } : {}), updatedAt: Date.now() },
+        enumerable: true, configurable: true, writable: true,
+      });
     }
   }
-
   await chrome.storage.local.set({ pooyaGradesCache: updatedCache });
 }
 
-chrome.notifications.onClicked.addListener((id) => {
-  if (id.startsWith("vu|")) {
-    const target = id.split("|")[1];
-    chrome.tabs.create({ url: target === "dashboard" ? chrome.runtime.getURL("newtab.html") : target });
-    chrome.notifications.clear(id);
-    return;
+
+// Pooya announcements / messages: new ones become StuDash notifications.
+async function syncPooyaAnnouncements() {
+  const { pooyaCredentials } = await chrome.storage.local.get("pooyaCredentials");
+  if (!pooyaCredentials) return { ok: false };
+  const result = await withOffscreen(() => chrome.runtime.sendMessage({ target: "offscreen", action: "POOYA_ANNOUNCEMENTS_OFFSCREEN" }));
+  // An empty result would seed an empty list and flood notifications on the next good run.
+  if (!result?.ok || !Array.isArray(result.items) || !result.items.length) return { ok: false };
+  // V2: ids are now Pooya MsgIDs / feed ids, so the old hash-based list can't be reused.
+  const { pooyaAnnouncementsSeenV2: seenList } = await chrome.storage.local.get("pooyaAnnouncementsSeenV2");
+  const firstRun = !Array.isArray(seenList);
+  const seen = new Set(seenList || []);
+  let notified = 0;
+  const KIND_LABEL = { news: "اخبار پویا", notice: "اطلاعیه پویا", notification: "پویا" };
+  for (const item of result.items) {
+    if (!item?.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    if (firstRun || item.seen) continue; // seed silently; skip what was already read on Pooya
+    if (++notified > 5) continue; // cap per run; the rest stay marked as seen
+    await StudashNotifications.add({
+      id: `pooya_msg_${item.id}`,
+      type: "pooya",
+      title: `${KIND_LABEL[item.kind] || "پویا"}: ${item.title}`,
+      message: item.body || (item.date ? `تاریخ: ${item.date}` : "اطلاعیه جدید در پویا"),
+      url: item.url || "https://pooya.um.ac.ir/",
+      meta: { source: "پویا", kind: item.kind, date: item.date },
+    });
   }
-  // Grade, food or general StuDash notifications open the dashboard
-  chrome.tabs.create({ url: chrome.runtime.getURL("newtab.html") });
+  await chrome.storage.local.set({ pooyaAnnouncementsSeenV2: [...seen].slice(-300) });
+  chrome.storage.local.remove(["pooyaAnnouncementsSeen", "pooyaAnnouncementsUrl"]).catch(() => {});
+  return { ok: true, count: result.items.length };
+}
+
+
+// ===============================================================
+// Online classes: IssueAck links, class-start alerts (Online Edition)
+// ===============================================================
+const POOYA_ISSUE_ACK_URL = "https://pooya.um.ac.ir/educ/educfac/IssueAck.php";
+const CLASS_START_MONITOR_ALARM = "studashClassStartMonitorAlarm";
+
+function normCourseTitleKey(t = "") {
+  return String(t || "")
+    .replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/‌/g, " ")
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/\([^)]*\)/g, "").replace(/[\s\-_.]+/g, "").toLowerCase();
+}
+
+function normKeyInt(v = "") {
+  const s = String(v || "").replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).trim();
+  return /^\d+$/.test(s) ? String(parseInt(s, 10)) : s;
+}
+
+function findCourseByTitle(classes, name) {
+  const key = normCourseTitleKey(name);
+  if (!key) return null;
+  return classes.find((c) => normCourseTitleKey(c.title) === key)
+    || (key.length >= 4 ? classes.find((c) => {
+      const ck = normCourseTitleKey(c.title);
+      return ck.length >= 4 && (ck.includes(key) || key.includes(ck));
+    }) : null)
+    || null;
+}
+
+// Alerts for a course are on unless its switch in Settings → Notifications is off.
+function isCourseNotifyEnabled(scheduleClasses, courseName) {
+  const classes = Array.isArray(scheduleClasses) ? scheduleClasses : [];
+  const match = findCourseByTitle(classes, courseName);
+  return !match || match.notifyEnabled !== false;
+}
+
+const httpUrl = (raw) => {
+  try {
+    const u = new URL(String(raw || ""));
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : "";
+  } catch {
+    return "";
+  }
+};
+
+// Links scraped by the content script on Pooya's IssueAck page.
+async function handlePooyaIssueAckScraped(items) {
+  if (!Array.isArray(items) || !items.length) return { linkedCount: 0 };
+  const data = await chrome.storage.local.get("scheduleClasses");
+  const classes = Array.isArray(data.scheduleClasses) ? data.scheduleClasses.map((c) => ({ ...c })) : [];
+  if (!classes.length) return { linkedCount: 0 };
+  let linkedCount = 0;
+  for (const ack of items.slice(0, 60)) {
+    const url = httpUrl(ack?.onlineClassUrl);
+    if (!url) continue;
+    let target = null;
+    if (ack.code) {
+      const ac = normKeyInt(ack.code);
+      const ag = normKeyInt(ack.group);
+      target = classes.find((c) => {
+        if (!c.pooyaKey) return false;
+        const [cc, cg] = String(c.pooyaKey).split("-");
+        return ag && cg ? normKeyInt(cc) === ac && normKeyInt(cg) === ag : normKeyInt(cc) === ac;
+      }) || null;
+    }
+    target = target || findCourseByTitle(classes, ack.title);
+    if (!target) continue;
+    if (target.onlineClassUrl && target.onlineClassUrlSource !== "pooya") continue; // keep a link the user typed
+    target.issueAckStatus = "انتخاب";
+    target.issueAckSyncedAt = Date.now();
+    target.onlineClassUrl = url;
+    target.onlineClassUrlSource = "pooya";
+    target.onlineClassService = String(ack.onlineClassService || "کلاس آنلاین").slice(0, 40);
+    if (ack.onlineClassLabel) target.onlineClassLabel = String(ack.onlineClassLabel).slice(0, 80);
+    linkedCount++;
+  }
+  if (linkedCount) await chrome.storage.local.set({ scheduleClasses: classes });
+  return { linkedCount };
+}
+
+// Background refresh of the links, at most once a day (they rarely change).
+async function syncPooyaVirtualClasses() {
+  const { pooyaCredentials, pooyaIssueAckCache } = await chrome.storage.local.get(["pooyaCredentials", "pooyaIssueAckCache"]);
+  if (!pooyaCredentials) return { ok: false };
+  if (pooyaIssueAckCache?.syncedAt && Date.now() - pooyaIssueAckCache.syncedAt < 24 * 3600000) return { ok: true, skipped: true };
+  return withOffscreen(() => chrome.runtime.sendMessage({ target: "offscreen", action: "POOYA_VIRTUAL_OFFSCREEN" }));
+}
+
+async function scheduleClassMonitorAlarm() {
+  const existing = await chrome.alarms.get(CLASS_START_MONITOR_ALARM);
+  if (!existing || existing.periodInMinutes !== 1) chrome.alarms.create(CLASS_START_MONITOR_ALARM, { periodInMinutes: 1 });
+}
+
+function bgParityForDate(ref, date = new Date()) {
+  if (!ref || !ref.parity || typeof StudashDate === "undefined") return null;
+  const refStart = StudashDate.parseIsoDate(ref.weekStart);
+  if (!refStart) return null;
+  const weeks = Math.round(StudashDate.diffDays(refStart, StudashDate.startOfWeek(date)) / 7);
+  if (weeks % 2 === 0) return ref.parity;
+  return ref.parity === "even" ? "odd" : "even";
+}
+
+// Same rule as the dashboard: a stored "00:00" means 12:00 (noon).
+function parseTimeToMinutes(timeStr) {
+  if (!timeStr) return null;
+  const [hRaw, mRaw] = String(timeStr).split(":").map(Number);
+  if (isNaN(hRaw)) return null;
+  return (hRaw === 0 ? 12 : hRaw) * 60 + (isNaN(mRaw) ? 0 : mRaw);
+}
+
+async function saveNotifTargetUrl(notifId, targetUrl) {
+  const { notifTargetUrls } = await chrome.storage.local.get("notifTargetUrls");
+  const map = { ...(notifTargetUrls || {}), [notifId]: targetUrl };
+  const keys = Object.keys(map);
+  if (keys.length > 40) keys.slice(0, keys.length - 40).forEach((k) => delete map[k]);
+  await chrome.storage.local.set({ notifTargetUrls: map });
+}
+
+async function createVirtualClassNotification(notifId, title, message, targetUrl) {
+  if (targetUrl) await saveNotifTargetUrl(notifId, targetUrl).catch(() => {});
+  let permissionLevel = "granted";
+  try { permissionLevel = await chrome.notifications.getPermissionLevel(); } catch (e) {}
+  const base = { type: "basic", iconUrl: chrome.runtime.getURL("icons/icon128.png"), title: `StuDash | ${title}`, message, priority: 2 };
+  try {
+    await chrome.notifications.create(notifId, { ...base, requireInteraction: true, buttons: [{ title: "ورود به کلاس آنلاین" }] });
+    return { ok: true, notifId, permissionLevel };
+  } catch (e) {
+    try {
+      await chrome.notifications.create(notifId, base); // platforms without buttons
+      return { ok: true, notifId, permissionLevel };
+    } catch (err) {
+      return { ok: false, error: err.message, permissionLevel };
+    }
+  }
+}
+
+async function checkClassStartNotifications() {
+  try {
+    const data = await chrome.storage.local.get(["scheduleClasses", "weekParityRef", "virtualClassNotifyEnabled", "classNotifyLeadMinutes", "classStartNotified"]);
+    if (data.virtualClassNotifyEnabled === false) return;
+    const classes = Array.isArray(data.scheduleClasses) ? data.scheduleClasses : [];
+    if (!classes.length) return;
+    const leadMins = Number.isFinite(Number(data.classNotifyLeadMinutes)) ? Math.max(0, Math.min(30, Number(data.classNotifyLeadMinutes))) : 5;
+    const now = new Date();
+    const todayIdx = typeof StudashDate !== "undefined" ? StudashDate.weekdaySat(now) : (now.getDay() + 1) % 7;
+    const todayIso = typeof StudashDate !== "undefined" ? StudashDate.todayIso(now) : now.toISOString().slice(0, 10);
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const weekParity = bgParityForDate(data.weekParityRef, now);
+    const notified = { ...(data.classStartNotified || {}) };
+    let changed = false;
+
+    for (const course of classes) {
+      if (course.notifyEnabled === false) continue;
+      const sessions = Array.isArray(course.sessions) && course.sessions.length
+        ? course.sessions
+        : (Array.isArray(course.days) ? course.days.map((d) => ({ day: Number(d), startTime: course.startTime || "08:00" })) : []);
+      for (const s of sessions) {
+        if (Number(s.day) !== todayIdx) continue;
+        const wt = s.weekType && s.weekType !== "all" ? s.weekType : course.weekType;
+        if ((wt === "odd" || wt === "even") && weekParity && weekParity !== wt) continue;
+        const startMins = parseTimeToMinutes(s.startTime);
+        if (startMins === null || nowMins < startMins - leadMins || nowMins > startMins + 15) continue;
+        const dedupKey = `${todayIso}|${course.id}|${s.startTime}`;
+        if (notified[dedupKey]) continue;
+        notified[dedupKey] = Date.now();
+        changed = true;
+
+        const directUrl = httpUrl(course.onlineClassUrl);
+        const targetUrl = directUrl || POOYA_ISSUE_ACK_URL;
+        const title = nowMins < startMins ? `🟡 کلاس «${course.title}» به‌زودی شروع می‌شود` : `🔴 زمان کلاس «${course.title}» رسید`;
+        const svc = course.onlineClassService ? ` (${course.onlineClassService})` : "";
+        const inst = course.instructor ? ` · ${course.instructor}` : "";
+        const message = directUrl
+          ? `برای ورود به کلاس آنلاین${svc} کلیک کن · ساعت ${faNum(s.startTime)}${inst}`
+          : `لینک کلاس در تأییدیه پویا · ساعت ${faNum(s.startTime)}${inst}`;
+        await StudashNotifications.add({
+          id: `class_${course.id}_${todayIso}_${s.startTime}`,
+          type: "class", title, message, icon: "🎥", url: targetUrl,
+          meta: { courseId: course.id, courseTitle: course.title, startTime: s.startTime, hasDirectLink: Boolean(directUrl) },
+        }, { notify: false });
+        await createVirtualClassNotification(`class_join_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, title, message, targetUrl);
+      }
+    }
+    if (changed) {
+      const cutoff = Date.now() - 7 * 86400000;
+      for (const [k, ts] of Object.entries(notified)) if (!ts || ts < cutoff) delete notified[k];
+      await chrome.storage.local.set({ classStartNotified: notified });
+    }
+  } catch (e) {
+    console.warn("[StuDash] class start check failed:", e);
+  }
+}
+
+async function sendClassNotificationTest() {
+  const { scheduleClasses } = await chrome.storage.local.get("scheduleClasses");
+  const list = Array.isArray(scheduleClasses) ? scheduleClasses : [];
+  const course = list.find((c) => c.notifyEnabled !== false) || list[0];
+  const directUrl = httpUrl(course?.onlineClassUrl);
+  const title = course ? `🔴 تست اعلان کلاس «${course.title}»` : "🔴 تست اعلان شروع کلاس آنلاین";
+  const url = directUrl || POOYA_ISSUE_ACK_URL;
+  const message = directUrl ? "با کلیک روی این اعلان، لینک کلاس آنلاین باز می‌شود." : "اعلان شروع کلاس آنلاین فعال است.";
+  await StudashNotifications.add({ id: `class_test_${Date.now()}`, type: "class", title, message, icon: "🎥", url }, { notify: false });
+  const res = await createVirtualClassNotification(`class_join_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, title, message, url);
+  return { ...res, title, message, url };
+}
+
+async function handleNotificationOpen(id) {
+  let url = chrome.runtime.getURL("newtab.html");
+  if (id.startsWith("class_join_")) {
+    const { notifTargetUrls } = await chrome.storage.local.get("notifTargetUrls");
+    url = httpUrl(notifTargetUrls?.[id]) || POOYA_ISSUE_ACK_URL;
+  } else if (id.startsWith("vu|")) {
+    const target = id.split("|")[1];
+    if (target !== "dashboard") url = target;
+  } else if (id.startsWith("grade_")) {
+    url = POOYA_GRADEBOOK_URL;
+  }
+  chrome.tabs.create({ url });
   chrome.notifications.clear(id);
-});
+}
+
+chrome.notifications.onClicked.addListener((id) => { handleNotificationOpen(id); });
+chrome.notifications.onButtonClicked.addListener((id) => { handleNotificationOpen(id); });
 
 // ---------- wiring ----------
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -839,6 +1167,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     processVuNotifications(changes.vuData.newValue, changes.vuData.oldValue);
   }
   if (changes.vuSettings) scheduleVuAlarm();
+  if (changes.pooyaCredentials) schedulePooyaGradeAlarm().catch(console.warn);
   if (changes.vuCredentials && !changes.vuCredentials.newValue) {
     chrome.alarms.clear(VU_SYNC_ALARM);
     vuPendingCount = 0;
@@ -852,6 +1181,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === VU_SYNC_ALARM) runVuSync();
+  if (alarm.name === POOYA_GRADE_ALARM) {
+    syncPooyaGradebook().catch(console.warn)
+      .finally(() => syncPooyaAbsences().catch(console.warn))
+      .finally(() => syncPooyaAnnouncements().catch(console.warn));
+    // IssueAck links sync only on import, the «لینک کلاس‌ها» button or a visit to that
+    // page, not unattended, until the page markup has been checked on the real site.
+  }
+  if (alarm.name === CLASS_START_MONITOR_ALARM) checkClassStartNotifications();
   if (alarm.name === FOOD_REMINDER_ALARM) checkWeeklyFoodReminder();
   if (alarm.name === WEATHER_ADVISOR_ALARM) checkWeatherAdvisorNotifications();
 });
@@ -859,8 +1196,30 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || message.target === "offscreen") return false;
   switch (message.action) {
+    case "POOYA_SYNC_ABSENCES":
+      if (sender.tab && sender.url !== chrome.runtime.getURL("newtab.html")) return false;
+      syncPooyaAbsences().then(sendResponse, () => sendResponse({ ok: false }));
+      return true;
+    case "POOYA_SYNC_NOW":
+      // Popup / dashboard "sync Pooya" button: grades, absences and announcements.
+      if (!sender.url?.startsWith(chrome.runtime.getURL(""))) return false;
+      Promise.allSettled([syncPooyaGradebook(), syncPooyaAbsences(), syncPooyaAnnouncements()])
+        .then(() => sendResponse({ ok: true }));
+      return true;
     case "POOYA_GRADES_SCRAPED":
-      handlePooyaGradesScraped(message.items).then(() => sendResponse({ ok: true }));
+      if (sender.url?.split(/[?#]/)[0] !== POOYA_GRADEBOOK_URL) return false;
+      queuePooyaGradeCheck(() => handlePooyaGradesScraped(message.items))
+        .then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+      return true;
+
+    case "POOYA_ISSUE_ACK_SCRAPED":
+      if (!sender.url?.startsWith("https://pooya.um.ac.ir/")) return false;
+      handlePooyaIssueAckScraped(message.items)
+        .then((res) => sendResponse({ ok: true, ...res }), () => sendResponse({ ok: false }));
+      return true;
+    case "TRIGGER_CLASS_NOTIF_TEST":
+      if (!sender.url?.startsWith(chrome.runtime.getURL(""))) return false;
+      sendClassNotificationTest().then(sendResponse, (e) => sendResponse({ ok: false, error: e.message }));
       return true;
 
     case "TRIGGER_FOOD_REMINDER_TEST":
@@ -880,6 +1239,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     case "VU_SYNC":
       runVuSync(Boolean(message.force)).then(sendResponse);
       return true;
+    case "VU_ASSIGN_ACTIVITY":
+      // A vu.um.ac.ir assignment page loaded (Moodle redirects there after a submit,
+      // remove or save), so refresh soon instead of waiting for the 30-minute alarm.
+      if (sender.url && sender.url.startsWith("https://vu.um.ac.ir/")) queueVuActivitySync();
+      return false;
     case "VU_STORAGE": {
       // Storage proxy for the offscreen document (it has no chrome.storage).
       if (!sender.url || !sender.url.startsWith(`chrome-extension://${chrome.runtime.id}/`)) return false;
@@ -904,25 +1268,33 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 chrome.runtime.onInstalled.addListener(() => {
   installVuHeaderRules();
   scheduleVuAlarm();
+  schedulePooyaGradeAlarm().catch(console.warn);
   scheduleFoodReminderAlarm();
   checkWeeklyFoodReminder();
   scheduleWeatherAdvisorAlarm();
   checkWeatherAdvisorNotifications();
+  scheduleClassMonitorAlarm();
 });
 
-chrome.runtime.onStartup.addListener(() => {
+chrome.runtime.onStartup.addListener(async () => {
+  // A sync that died with the previous browser session must not block new ones.
+  await chrome.storage.local.remove("vuSyncLock");
   scheduleVuAlarm();
+  schedulePooyaGradeAlarm().catch(console.warn);
   scheduleFoodReminderAlarm();
   checkWeeklyFoodReminder();
   scheduleWeatherAdvisorAlarm();
   checkWeatherAdvisorNotifications();
+  scheduleClassMonitorAlarm();
   runVuSync();
 });
 
 // Session rules don't survive a browser restart, and the worker can be restarted any time.
+schedulePooyaGradeAlarm().catch(console.warn);
 installVuHeaderRules();
 scheduleFoodReminderAlarm();
 checkWeeklyFoodReminder();
 scheduleWeatherAdvisorAlarm();
 checkWeatherAdvisorNotifications();
 refreshVuBadge();
+scheduleClassMonitorAlarm();

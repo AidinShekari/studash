@@ -1,25 +1,152 @@
 /* ===============================================================
-   Card surfaces — one place for how every "widget" looks.
-   Solid (default): opaque surface, large radius, soft layered shadow.
-   Glass (Appearance → سطح کارت‌ها): translucent surface with blur over a
-   soft accent-tinted backdrop. Falls back to solid when the user asks for
-   reduced transparency or the browser lacks backdrop-filter.
+   Surfaces & materials: one place for how every "widget" looks.
+   v1.0 "liquid glass" look, rebuilt on theme tokens (themes.css →
+   Materials) so light mode, every preset and custom accents work.
+
+   Layers, back to front:
+     html background           theme --background
+     body::before              backdrop: aurora glow (default), a wallpaper
+                               preset, or the user's own image (--sd-wallpaper-image)
+     body::after               dim veil over image wallpapers (--sd-wallpaper-dim)
+     .page                     glass (default) or solid cards
+
+   Solid (Appearance → سطح کارت‌ها): opaque cards, same shapes.
+   Glass falls back to solid when the user asks for reduced transparency
+   or the browser lacks backdrop-filter.
    =============================================================== */
 
-/* Every widget-like container shares the same surface tokens */
-.sd-card, .pp-card, .pin-tile, .search-form, .class-card, .sd-surface {
+/* ---------- Backdrop ---------- */
+body:not(.pp) {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  background: transparent;
+}
+html:not(:has(body.pp)) {
+  background: var(--background);
+  /* The viewport owns the page scrollbar (body's overflow propagates to it). Keep its lane
+     reserved while a dialog locks scrolling with overflow:hidden, so nothing jumps sideways. */
+  scrollbar-gutter: stable;
+}
+
+body:not(.pp)::before,
+body:not(.pp)::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+body:not(.pp)::before {
+  background-color: var(--background);
+  background-image: var(--sd-backdrop, none);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  transition: opacity 0.4s ease;
+}
+body:not(.pp)::after { background: transparent; }
+
+/* Aurora (default): six soft accent glows, as in v1.0 */
+html:not([data-wallpaper]),
+[data-wallpaper="aurora"] {
+  --sd-backdrop:
+    radial-gradient(ellipse 90% 55% at 50% -8%, color-mix(in srgb, var(--sd-aurora) 26%, transparent) 0%, transparent 68%),
+    radial-gradient(ellipse 70% 50% at 95% 30%, color-mix(in srgb, var(--sd-aurora) 18%, transparent) 0%, transparent 65%),
+    radial-gradient(ellipse 70% 50% at 5% 45%, color-mix(in srgb, var(--sd-aurora) 16%, transparent) 0%, transparent 65%),
+    radial-gradient(ellipse 85% 60% at 85% 75%, color-mix(in srgb, var(--sd-aurora) 20%, transparent) 0%, transparent 70%),
+    radial-gradient(ellipse 80% 55% at 15% 85%, color-mix(in srgb, var(--sd-aurora) 18%, transparent) 0%, transparent 70%),
+    radial-gradient(ellipse 95% 55% at 50% 100%, color-mix(in srgb, var(--sd-aurora) 22%, transparent) 0%, transparent 72%);
+}
+[data-wallpaper="plain"] { --sd-backdrop: none; }
+
+/* Gradient wallpapers (no image files; they follow light/dark) */
+[data-wallpaper="dusk"] {
+  --sd-backdrop:
+    radial-gradient(ellipse 80% 60% at 85% 0%, oklch(0.72 0.16 40 / 0.55), transparent 65%),
+    radial-gradient(ellipse 70% 60% at 10% 100%, oklch(0.55 0.2 300 / 0.5), transparent 65%),
+    linear-gradient(160deg, oklch(0.42 0.12 290 / 0.35), oklch(0.62 0.15 30 / 0.25));
+}
+[data-wallpaper="lagoon"] {
+  --sd-backdrop:
+    radial-gradient(ellipse 80% 60% at 15% 0%, oklch(0.75 0.13 200 / 0.55), transparent 65%),
+    radial-gradient(ellipse 70% 60% at 90% 100%, oklch(0.55 0.16 250 / 0.5), transparent 65%),
+    linear-gradient(200deg, oklch(0.5 0.12 230 / 0.3), oklch(0.7 0.12 180 / 0.25));
+}
+[data-wallpaper="meadow"] {
+  --sd-backdrop:
+    radial-gradient(ellipse 80% 60% at 80% 0%, oklch(0.8 0.15 120 / 0.5), transparent 65%),
+    radial-gradient(ellipse 70% 60% at 10% 90%, oklch(0.55 0.13 160 / 0.5), transparent 65%),
+    linear-gradient(180deg, oklch(0.6 0.1 150 / 0.25), oklch(0.75 0.12 95 / 0.2));
+}
+[data-wallpaper="rose"] {
+  --sd-backdrop:
+    radial-gradient(ellipse 80% 60% at 50% -10%, oklch(0.78 0.12 10 / 0.55), transparent 65%),
+    radial-gradient(ellipse 70% 60% at 100% 80%, oklch(0.62 0.16 340 / 0.45), transparent 65%),
+    radial-gradient(ellipse 70% 60% at 0% 70%, oklch(0.75 0.11 60 / 0.4), transparent 65%);
+}
+[data-wallpaper="midnight"] {
+  --sd-backdrop:
+    radial-gradient(ellipse 60% 50% at 70% 20%, oklch(0.45 0.15 270 / 0.6), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 20% 80%, oklch(0.4 0.12 220 / 0.55), transparent 70%),
+    linear-gradient(180deg, oklch(0.2 0.04 270 / 0.6), oklch(0.15 0.03 250 / 0.6));
+}
+
+/* The user's own image (theme.js sets --sd-wallpaper-image once loaded from IndexedDB) */
+html[data-wallpaper="custom"] {
+  --sd-backdrop: var(--sd-wallpaper-image, none);
+}
+html[data-wallpaper="custom"] body:not(.pp)::before {
+  background-color: var(--sd-wallpaper-color, var(--background));
+}
+/* Until the image is read from IndexedDB, paint its average colour (no flash of the theme bg) */
+html[data-wallpaper="custom"]:not([data-wallpaper-ready]) { --sd-backdrop: none; }
+html[data-wallpaper="custom"] body:not(.pp)::after,
+html:is([data-wallpaper="dusk"], [data-wallpaper="lagoon"], [data-wallpaper="meadow"], [data-wallpaper="rose"], [data-wallpaper="midnight"]) body:not(.pp)::after {
+  background: color-mix(in oklab, var(--background) var(--sd-wallpaper-dim, 30%), transparent);
+}
+
+/* Appearance → wallpaper swatches render the same backdrop */
+.sd-wall__swatch {
+  background-color: var(--background);
+  background-image: var(--sd-backdrop, none);
+  background-size: cover;
+  background-position: center;
+}
+
+/* Solid cards, or reduced transparency: small controls go opaque too */
+html[data-theme]:not([data-surface="glass"]) {
+  --sd-control-fill: var(--surface);
+  --sd-control-fill-hover: var(--surface-hover);
+  --sd-blur-control: 0px;
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-theme] {
+    --sd-control-fill: var(--surface);
+    --sd-control-fill-hover: var(--surface-hover);
+    --sd-segment-thumb: var(--surface-tertiary);
+    --sd-blur-control: 0px;
+  }
+}
+
+/* ---------- Card shell (solid by default; glass below) ---------- */
+.sd-card, .pp-card, .search-form, .sd-surface {
   border-radius: var(--sd-card-radius);
   border: 1px solid var(--sd-card-border);
   box-shadow: var(--sd-card-shadow);
 }
-.pin-tile, .search-form { border-radius: calc(var(--sd-card-radius) * 0.8); }
-.class-card { border-radius: calc(var(--sd-card-radius) * 0.6); box-shadow: none; }
+.sd-card, .sd-surface { transition: box-shadow 0.28s var(--sd-ease-out), border-color 0.28s var(--sd-ease-out); }
+.search-form { border-radius: var(--sd-control-radius); }
 .sd-card.card--default, .pp-card { background: var(--surface); }
 
 /* Hover lift only for things you can click */
-.pin-tile:hover, .sd-card-interactive:hover { box-shadow: var(--sd-card-shadow-hover); }
+.sd-card-interactive:hover { box-shadow: var(--sd-card-shadow-hover); }
 
-/* Hairline-divided cells inside a card (Dastyar's split widgets) */
+/* Card header / footer hairlines */
+.schedule-header { border-bottom-color: var(--sd-hairline); }
+.sd-card > .card__footer, .schedule-footer-bar { border-top-color: var(--sd-hairline); }
+
+/* Hairline-divided cells inside a card */
 .sd-cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
 .sd-cells > * { padding-inline: var(--sd-card-padding); min-width: 0; }
 .sd-cells > * + * { border-inline-start: 1px solid var(--separator); }
@@ -39,37 +166,54 @@
 .sd-titlerow { display: flex; align-items: center; gap: calc(var(--spacing) * 2.5); min-width: 0; }
 .sd-titlerow > .card__title { min-width: 0; }
 
+/* Search: pill, accent ring on focus */
+.search-form {
+  background: var(--surface);
+  transition: background-color 0.25s var(--sd-ease-out), border-color 0.25s var(--sd-ease-out), box-shadow 0.25s var(--sd-ease-out);
+}
+.search-form:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--sd-card-shadow-hover), 0 0 0 3px color-mix(in oklab, var(--accent) 30%, transparent);
+}
+
+
+/* Popovers & sheets */
+:is(.notif-dropdown-menu, .quick-tools-menu, .weather-popover) {
+  border-radius: var(--sd-card-radius);
+}
+
 /* ---------- Glass ---------- */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   @media not (prefers-reduced-transparency: reduce) {
-    html[data-surface="glass"] {
-      --sd-glass-tint: color-mix(in oklab, var(--accent) 34%, transparent);
-      --sd-glass-tint-2: oklch(0.62 0.14 255 / 0.26);
-      --sd-glass-fill: color-mix(in oklab, var(--surface) 70%, transparent);
-      --sd-glass-edge: color-mix(in oklab, white 55%, transparent);
-    }
-    html.dark[data-surface="glass"] {
-      --sd-glass-fill: color-mix(in oklab, var(--surface) 62%, transparent);
-      --sd-glass-edge: color-mix(in oklab, white 12%, transparent);
-    }
-    /* Backdrop: two soft accent glows over the theme background (fixed, so cards blur it) */
-    html[data-surface="glass"] body:not(.pp) {
-      background:
-        radial-gradient(56rem 36rem at 90% -8%, var(--sd-glass-tint), transparent 62%),
-        radial-gradient(48rem 34rem at 4% 104%, var(--sd-glass-tint-2), transparent 62%),
-        radial-gradient(30rem 22rem at 45% 40%, color-mix(in oklab, var(--accent) 10%, transparent), transparent 70%),
-        var(--background);
-      background-attachment: fixed;
-    }
-    html[data-surface="glass"] :is(.sd-card, .pp-card, .pin-tile, .search-form, .sd-surface, .side-tool-btn) {
+    html[data-surface="glass"] :is(.sd-card, .sd-surface) {
       background: var(--sd-glass-fill);
-      -webkit-backdrop-filter: blur(18px) saturate(1.5);
-      backdrop-filter: blur(18px) saturate(1.5);
+      -webkit-backdrop-filter: blur(var(--sd-blur-card)) saturate(180%);
+      backdrop-filter: blur(var(--sd-blur-card)) saturate(180%);
       border-color: var(--sd-glass-edge);
-      box-shadow: 0 1px 0 0 var(--sd-glass-edge) inset, var(--sd-card-shadow);
+      box-shadow: var(--sd-glass-shadow);
+    }
+    html[data-surface="glass"] :is(.sd-card, .sd-surface):hover {
+      box-shadow: var(--sd-glass-shadow-hover);
+    }
+    html[data-surface="glass"] .search-form {
+      background: var(--sd-control-fill);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      backdrop-filter: blur(24px) saturate(180%);
+      border-color: var(--sd-control-edge);
+      box-shadow: var(--sd-control-shadow), inset 0 1px 1px 0 var(--sd-highlight);
+    }
+    html[data-surface="glass"] .search-form:focus-within {
+      background: var(--sd-control-fill-hover);
+      border-color: var(--accent);
+      box-shadow: var(--sd-glass-shadow-hover), 0 0 0 3px color-mix(in oklab, var(--accent) 30%, transparent);
+    }
+    html[data-surface="glass"] :is(.notif-dropdown-menu, .quick-tools-menu, .weather-popover) {
+      background: var(--sd-sheet-fill);
+      -webkit-backdrop-filter: blur(var(--sd-blur-sheet)) saturate(200%);
+      backdrop-filter: blur(var(--sd-blur-sheet)) saturate(200%);
     }
     html[data-surface="glass"] body.pp {
-      background: linear-gradient(160deg, var(--sd-glass-tint), transparent 55%), var(--background);
+      background: linear-gradient(160deg, color-mix(in oklab, var(--accent) 22%, transparent), transparent 55%), var(--background);
     }
   }
 }

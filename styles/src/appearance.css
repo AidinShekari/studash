@@ -155,3 +155,70 @@
   .sd-setting-row { flex-direction: column; align-items: stretch; }
   .sd-swatches { justify-content: flex-start; }
 }
+
+/* ---------- Wallpaper picker ---------- */
+.sd-walls {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: var(--sd-space-2);
+  margin-top: var(--sd-space-2);
+}
+.sd-wall {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sd-space-1-5);
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--sd-card-radius) * 0.6);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--sd-text-micro);
+  font-weight: 600;
+  cursor: var(--cursor-interactive);
+  transition: border-color 0.2s var(--sd-ease-out), color 0.2s var(--sd-ease-out);
+}
+.sd-wall[hidden] { display: none; }
+.sd-wall:hover { color: var(--foreground); border-color: var(--sd-control-edge); }
+.sd-wall[aria-checked="true"] { color: var(--foreground); border-color: var(--accent); }
+.sd-wall:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sd-wall__swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  border-radius: calc(var(--sd-card-radius) * 0.45);
+  border: 1px solid var(--sd-hairline);
+  overflow: hidden;
+}
+/* a tiny glass card on each swatch shows how widgets will read */
+.sd-wall__card {
+  inline-size: 56%;
+  block-size: 38%;
+  border-radius: 6px;
+  border: 1px solid var(--sd-glass-edge);
+  background: var(--sd-glass-fill);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.sd-wall__name { text-align: center; }
+
+.sd-wall-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sd-space-2);
+  margin-top: var(--sd-space-3);
+}
+.sd-wall-dim {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-2);
+  margin-inline-start: auto;
+  font-size: var(--sd-text-caption);
+  color: var(--muted);
+}
+.sd-wall-dim input[type="range"] { inline-size: 120px; accent-color: var(--accent); }
+.sd-wall-dim input:disabled { opacity: var(--disabled-opacity, 0.5); }
+.sd-wall-dim output { min-inline-size: 3ch; font-variant-numeric: tabular-nums; color: var(--foreground); }
+.sd-wall-status { margin: var(--sd-space-1) 0 0; min-height: 1.2em; font-size: var(--sd-text-caption); color: var(--muted); }

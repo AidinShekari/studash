@@ -41,6 +41,7 @@
 
 
     <!-- UPCOMING EXAM 7-DAY REMINDER BANNER -->
+    <div id="liveClassBanner" class="live-class-banner" role="status" aria-live="polite" hidden></div>
     <div id="examReminderBanner" class="exam-reminder-banner" hidden></div>
 
     <div class="top-layout">
@@ -447,7 +448,8 @@
             <span class="chip__label" id="todayClassesSummary">کلاس‌های امروز: بدون کلاس</span>
           </div>
           <span class="chip chip--md chip--accent chip--soft week-parity-badge" id="weekParityBadge" hidden></span>
-          <button id="pooyaImportBtn" class="ghost-btn" type="button" title="وارد کردن برنامه کلاسی از سامانه پویا">📥 وارد کردن از پویا</button>
+          <button id="pooyaImportBtn" class="ghost-btn" type="button" title="وارد کردن برنامه کلاسی و لینک کلاس‌های آنلاین از سامانه پویا">📥 وارد کردن از پویا</button>
+          <button id="pooyaSyncLinksBtn" class="ghost-btn" type="button" title="دریافت لینک کلاس‌های آنلاین از تأییدیه انتخاب واحد پویا">🌐 لینک کلاس‌ها</button>
           <button id="addClassBtn" class="primary-btn" type="button">+ افزودن کلاس</button>
         </div>
 
@@ -462,6 +464,7 @@
       </header>
 
       <div class="card__content schedule-table-wrap">
+        <div id="scheduleLiveClassBanner" class="schedule-live-class-banner" hidden></div>
         <div class="schedule-grid" id="scheduleGrid"></div>
       </div>
 
@@ -629,6 +632,12 @@
           </div>
         </div>
       </div>
+
+      <label class="sd-field">
+        <span class="sd-field__label">لینک کلاس آنلاین (اختیاری)</span>
+        <input id="classOnlineUrl" type="url" dir="ltr" inputmode="url" placeholder="https://webinar.um.ac.ir/…" autocomplete="off" />
+        <span class="sd-field__hint">وبینار، دیدار یا هر لینک دیگری. با «🌐 لینک کلاس‌ها» از پویا هم پر می‌شود.</span>
+      </label>
 
       <!-- SESSIONS CONTAINER -->
       <div class="sessions-section">
@@ -1064,10 +1073,69 @@
               </div>
               <button type="button" class="ghost-btn-sm" id="pooyaSettingsBtn">📥 وارد کردن از پویا</button>
             </div>
-            <label class="vu-settings-item vu-settings-check">
-              <input type="checkbox" id="vuSettingsNotify" />
-              <span>اعلان تکلیف جدید و یادآوری ۲۴ و ۳ ساعت قبل از مهلت</span>
+          </div>
+        </section>
+
+        <!-- Section: Notifications (class start, VU, Pooya, food, weather) + per-course switches -->
+        <section class="settings-section" id="notificationsSettingsSection">
+          <div class="settings-section-header sd-row-between">
+            <div>
+              <h3>🔔 اعلان‌ها</h3>
+              <p>کدام اعلان‌ها بیایند، چند دقیقه قبل از کلاس، و برای کدام درس‌ها.</p>
+            </div>
+            <button type="button" class="ghost-btn-sm" id="testClassNotifBtn" title="ارسال یک اعلان آزمایشی">🔔 اعلان آزمایشی</button>
+          </div>
+
+          <div class="sd-box sd-stack">
+            <label class="sd-field">
+              <span class="sd-field__label">یادآوری قبل از شروع کلاس</span>
+              <select id="classNotifyLeadMinutes">
+                <option value="0">هنگام شروع کلاس</option>
+                <option value="5" selected>۵ دقیقه قبل</option>
+                <option value="10">۱۰ دقیقه قبل</option>
+                <option value="15">۱۵ دقیقه قبل</option>
+              </select>
             </label>
+            <label class="sd-field sd-field--row">
+              <span class="sd-field__text"><span class="sd-field__label">شروع کلاس آنلاین</span><span class="sd-field__hint">اعلان دسکتاپ و زنگوله، با لینک ورود</span></span>
+              <input type="checkbox" class="sd-switch" role="switch" id="virtualClassNotifyToggle" checked />
+            </label>
+            <label class="sd-field sd-field--row">
+              <span class="sd-field__text"><span class="sd-field__label">ورود مستقیم از برنامه کلاسی</span><span class="sd-field__hint">کلیک روی نام درس، لینک کلاس را باز کند</span></span>
+              <input type="checkbox" class="sd-switch" role="switch" id="virtualDirectClickToggle" checked />
+            </label>
+            <label class="sd-field sd-field--row">
+              <span class="sd-field__text"><span class="sd-field__label">تکالیف VU</span><span class="sd-field__hint">تکلیف جدید و یادآوری ۲۴ و ۳ ساعت قبل از مهلت</span></span>
+              <input type="checkbox" class="sd-switch" role="switch" id="vuSettingsNotify" />
+            </label>
+            <label class="sd-field sd-field--row">
+              <span class="sd-field__text"><span class="sd-field__label">نمرات پویا</span><span class="sd-field__hint">ثبت یا تغییر نمره و بازخورد استاد</span></span>
+              <input type="checkbox" class="sd-switch" role="switch" id="pooyaGradeNotifyToggle" checked />
+            </label>
+            <label class="sd-field sd-field--row">
+              <span class="sd-field__text"><span class="sd-field__label">رزرو غذای سلف</span><span class="sd-field__hint">یادآوری پنجشنبه‌ها</span></span>
+              <input type="checkbox" class="sd-switch" role="switch" id="foodReminderNotifyToggle" checked />
+            </label>
+            <label class="sd-field sd-field--row">
+              <span class="sd-field__text"><span class="sd-field__label">هشدار آب‌وهوا</span><span class="sd-field__hint">برف، باران یا سرمای شدید فردا</span></span>
+              <input type="checkbox" class="sd-switch" role="switch" id="weatherSevereNotifyToggle" checked />
+            </label>
+          </div>
+
+          <div class="sd-box course-notif-box">
+            <div class="sd-box__header">
+              <div>
+                <strong class="sd-box__title">📚 درس‌ها</strong>
+                <span class="sd-field__hint">برای درس‌های خاموش، اعلان شروع کلاس، بنر زنده و اعلان تکالیف و نمرات نمی‌آید.</span>
+              </div>
+              <div class="sd-box__actions">
+                <span class="chip chip--sm chip--soft chip--default" id="courseNotifActiveCount">۰ درس</span>
+                <button type="button" class="ghost-btn-sm" id="courseNotifEnableAllBtn">همه روشن</button>
+                <button type="button" class="ghost-btn-sm" id="courseNotifDisableAllBtn">همه خاموش</button>
+              </div>
+            </div>
+            <div class="course-notif-list" id="courseNotificationsList"></div>
+            <p class="sd-field__hint" id="courseNotificationsEmpty" hidden>هنوز درسی در برنامه کلاسی ثبت نشده است.</p>
           </div>
         </section>
 
@@ -1093,10 +1161,6 @@
               <select id="weatherCitySelect">
                 <!-- Dynamically populated from StudashWeather.CITIES -->
               </select>
-            </label>
-            <label class="vu-settings-item vu-settings-check" style="align-items: center; display: flex; gap: 8px;">
-              <input type="checkbox" id="weatherSevereNotifyToggle" checked />
-              <span>ارسال اعلان هشدار شبانه در صورت پیش‌بینی برف، باران یا سرمای شدید فردا</span>
             </label>
           </div>
         </section>
@@ -1149,6 +1213,7 @@
           </div>
         </div>
         <div class="course-hub-header-actions">
+          <a id="hubJoinOnlineBtn" class="primary-btn hub-join-online-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>🎥 ورود به کلاس آنلاین</a>
           <button type="button" class="ghost-btn-sm" id="hubEditClassBtn">✏️ ویرایش درس</button>
           <button type="button" class="dialog-close-btn" id="hubCloseBtn" aria-label="بستن">×</button>
         </div>
@@ -1316,7 +1381,9 @@
             <div class="absence-dots" id="absenceDots">
               <!-- Dynamically populated based on course units -->
             </div>
+            <p id="absenceSource" class="muted" aria-live="polite"></p>
             <div class="absence-actions">
+              <button type="button" class="ghost-btn-sm" id="absenceSyncBtn" hidden>همگام‌سازی غیبت‌ها</button>
               <button type="button" class="absence-btn btn-minus" id="absenceMinusBtn" title="کاهش غیبت">−</button>
               <button type="button" class="absence-btn btn-plus" id="absencePlusBtn" title="افزودن ۱ جلسه غیبت">+</button>
             </div>
@@ -2118,7 +2185,7 @@
   </dialog>
 
   <!-- NOTE FULL VIEW / EDITOR DIALOG -->
-  <dialog id="noteFullDialog" class="pin-dialog note-full-dialog">
+  <dialog id="noteFullDialog" class="pin-dialog note-full-dialog" aria-label="ویرایش یادداشت">
     <div class="note-full-container">
       <div class="dialog-header note-full-header">
         <input type="text" id="noteFullTitle" class="note-full-title" placeholder="عنوان یادداشت…" autocomplete="off" />
@@ -2207,6 +2274,7 @@
   <script src="jalali.js"></script>
   <script src="notifications.js"></script>
   <script src="weather.js"></script>
+  <script src="emoji-map.js"></script>
   <script src="ui-kit.js"></script>
   <script src="vu-client.js"></script>
   <script src="pooya-client.js"></script>

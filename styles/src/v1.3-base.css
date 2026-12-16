@@ -321,22 +321,7 @@ b, strong {
 }
 
 /* 4. Notes Modal & Card Redesign (StuDash v1.3.0) */
-.notes-dialog {
-  direction: rtl !important;
-  padding: 0 !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
-  border-radius: 24px !important;
-  background: color-mix(in srgb, var(--surface) 92%, #0c1020) !important;
-  backdrop-filter: blur(40px) saturate(200%) !important;
-  -webkit-backdrop-filter: blur(40px) saturate(200%) !important;
-  box-shadow:
-    0 32px 72px -12px rgba(0, 0, 0, 0.75),
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.24) !important;
-  overflow: hidden !important;
-  max-width: 760px !important;
-  width: min(760px, 94vw) !important;
-  max-height: 88vh !important;
-}
+/* Surface, size and radius come from the modal system (modal-system.css). */
 
 .notes-container {
   max-width: 100% !important;
@@ -747,27 +732,7 @@ b, strong {
 }
 
 /* Mode 2: Full View / Editor Dialog (#noteFullDialog) */
-.note-full-dialog {
-  width: min(680px, 94vw) !important;
-  max-height: 88vh !important;
-  border-radius: 20px !important;
-  padding: 0 !important;
-  border: 1px solid rgba(255, 255, 255, 0.15) !important;
-  background: color-mix(in srgb, var(--surface) 94%, #0c1020) !important;
-  backdrop-filter: blur(40px) saturate(200%) !important;
-  -webkit-backdrop-filter: blur(40px) saturate(200%) !important;
-  box-shadow: 0 32px 72px -12px rgba(0, 0, 0, 0.85), inset 0 1px 1px 0 rgba(255, 255, 255, 0.2) !important;
-  overflow: hidden !important;
-}
-
-.note-full-container {
-  display: flex !important;
-  flex-direction: column !important;
-  padding: 22px !important;
-  gap: 14px !important;
-  max-height: 88vh !important;
-  box-sizing: border-box !important;
-}
+/* .note-full-dialog: surface and size come from the modal system. */
 
 .note-full-header {
   display: flex !important;
@@ -2299,10 +2264,7 @@ body::before {
 /* 9. iOS Sheet / Popover Glass */
 .notif-dropdown-menu,
 .quick-tools-menu,
-.weather-popover,
-.settings-dialog,
-.pin-dialog,
-.idea-detail-dialog {
+.weather-popover {
   background: color-mix(in srgb, var(--surface) 92%, #0c1020) !important;
   backdrop-filter: blur(40px) saturate(200%) !important;
   -webkit-backdrop-filter: blur(40px) saturate(200%) !important;

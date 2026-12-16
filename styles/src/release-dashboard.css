@@ -487,3 +487,25 @@
   padding-block: 7px !important;
 }
 .weather-advisor-pill .weather-advice-text { min-inline-size: 0; }
+
+.weather-advisor-pill { text-align: start; }
+.weather-popover-advice-box { align-items: baseline !important; }
+.weather-popover-advice-box .advice-box-text { min-inline-size: 0; overflow-wrap: break-word; }
+.weather-grid-card { min-inline-size: 0; }
+.grid-card-val { line-height: 1.65; }
+.notif-item-content { min-inline-size: 0; }
+.notif-item-dismiss {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.notif-item-dismiss:hover { background: var(--surface-tertiary); color: var(--foreground); }
+.notif-item-dismiss:focus-visible { outline: 2px solid var(--focus); }
